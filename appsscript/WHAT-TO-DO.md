@@ -1,3 +1,31 @@
+# Inside Sales review from CBC — 24 Nov 2026
+
+The Inside Sales sheet (1BKnNBPg9aoeSg9UMAQFhqNcoLuweF37EJ6Of8Xzh3uQ) becomes
+one tab per month ("Nov 2026") in the review format — Inside Sale on the
+left, Orchestrator Report on the right — rebuilt from CBC every 5 minutes by
+[`cbc-review.gs`](cbc-review.gs). Revenue, India, International, desks and
+managers are CBC's own figures; Orchestrator / Accelerator, units and weeks
+are the "Mastery Payments" / "All Payments" rows CBC's own Realised Revenue
+formula adds up. CBC is only read.
+
+In the **Sales Dangal CBC** Apps Script project (the TV feed):
+
+1. Click **+** next to *Files* → **Script** → name it `Review` → delete what
+   is in it → paste all of `cbc-review.gs` → **Save**.
+2. In the box next to **Run** choose **`setupReview`** → **Run** → allow the
+   permission it asks for (it now runs on a timer and edits the Inside Sales
+   sheet). It saves a full backup copy of the Inside Sales sheet in Drive,
+   builds the "Nov 2026" tab, deletes every other tab and turns on the
+   5-minute refresh. The log lists what it did and every check.
+
+No new deployment is needed: the TV is not affected. `reviewCheck` prints the
+numbers without writing anything; `stopReview` turns the refresh off.
+
+**Next month:** change `DG_TAB` in the Sales Dangal file (and deploy a new
+version for the TV). The review starts a new tab by itself; November stays.
+
+---
+
 # Sales Dangal reads CBC only — 19 Nov 2026
 
 From now on the TV board (https://outskill-garvit.vercel.app/warroom) shows

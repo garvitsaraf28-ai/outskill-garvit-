@@ -218,7 +218,7 @@ function rv_model_() {
       K: C.target != null ? (dg_num_(grid[r][C.target]) || 0) : 0,
       mm: mm, row: r + 1, prog: {}
     };
-    var key = a.raw.toLowerCase();                          /* SUMIFS: capitals ignored, spaces count */
+    var key = rv_key_(a.raw);                               /* compared the way SUMIFS compares */
     if (byKey[key]) dupes.push(name); else byKey[key] = a;
     normKey[rv_norm_(a.raw)] = a;
     agents.push(a);
@@ -250,7 +250,7 @@ function rv_model_() {
   }
 
   /* ---- read each payment tab and fold its rows onto the agents ---- */
-  var programs = [], nearMiss = {}, textDates = [], outside = {};
+  var programs = [], nearMiss = {}, textDates = [];
   parts.forEach(function (p) {
     var pkey = p.tab.toLowerCase();
     if (programs.some(function (x) { return x.key === pkey; })) return;   /* same tab twice in the formula */
@@ -277,7 +277,7 @@ function rv_model_() {
     for (var k = 0; k < n; k++) {
       var d = vD[k][0];
       if (!rv_isDate_(d)) {
-        if (d !== '' && d !== null && byKey[String(vO[k][0]).toLowerCase()]) textDates.push(p.tab + ' row ' + (k + 2));
+        if (d !== '' && d !== null && byKey[rv_key_(vO[k][0])]) textDates.push(p.tab + ' row ' + (k + 2));
         continue;
       }
       var t = d.getTime();
@@ -286,17 +286,22 @@ function rv_model_() {
       var owner = vO[k][0];
       var amt = typeof vS[k][0] === 'number' ? vS[k][0] : 0;
       var unit = vT ? RV_UNIT_TYPES.indexOf(dg_key_(vT[k][0])) > -1 : false;
-      var ag = byKey[String(owner).toLowerCase()];
-      if (!ag) {
-        var near = normKey[rv_norm_(owner)];
-        if (near && amt) {
-          var nk = prog.tab + '|' + String(owner) + '|' + near.name;
-          nearMiss[nk] = nearMiss[nk] || { tab: prog.tab, owner: String(owner), agent: near.name, amt: 0 };
-          nearMiss[nk].amt += amt;
-        }
-        continue;
+      /* Exact match first (capitals ignored, a non-breaking space read as
+         a space - that is how CBC's SUMIFS matched Veena  Madhuri Pallapu).
+         A name that only matches once spaces are tidied goes to a side
+         bucket; it is counted only if CBC's own figure for that agent
+         shows CBC counted it too (decided below). */
+      var ag = byKey[rv_key_(owner)], store;
+      if (ag) store = ag.prog;
+      else {
+        ag = normKey[rv_norm_(owner)];
+        if (!ag) continue;
+        store = ag.near || (ag.near = {});
+        var nk = prog.tab + '|' + String(owner) + '|' + ag.name;
+        nearMiss[nk] = nearMiss[nk] || { tab: prog.tab, owner: String(owner), agent: ag, amt: 0 };
+        nearMiss[nk].amt += amt;
       }
-      var slot = ag.prog[pkey] || (ag.prog[pkey] = { rev: 0, units: 0, weeks: {} });
+      var slot = store[pkey] || (store[pkey] = { rev: 0, units: 0, weeks: {}, outside: 0 });
       slot.rev += amt;
       if (unit) slot.units++;
       var wk = -1;
@@ -304,7 +309,28 @@ function rv_model_() {
         if (t >= weekDefs[w].start.getTime() && t <= weekDefs[w].end.getTime()) { wk = w; break; }
       }
       if (wk > -1) slot.weeks[wk] = (slot.weeks[wk] || 0) + amt;
-      else outside[pkey] = (outside[pkey] || 0) + amt;
+      else slot.outside += amt;
+    }
+  });
+
+  /* Side-bucket rows: CBC's Realised Revenue for the agent decides. If the
+     exact rows alone already equal it, CBC did not count the others (like
+     a trailing space) - they stay out and are listed as a check. If only
+     exact + side rows equal it, CBC counted them - so they count here. */
+  var merged = [];
+  agents.forEach(function (a) {
+    if (!a.near) return;
+    var exact = 0, side = 0;
+    Object.keys(a.prog).forEach(function (k) { exact += a.prog[k].rev; });
+    Object.keys(a.near).forEach(function (k) { side += a.near[k].rev; });
+    if (Math.abs(exact - a.G) > RV_TOL && Math.abs(exact + side - a.G) <= RV_TOL) {
+      Object.keys(a.near).forEach(function (k) {
+        var s = a.prog[k] || (a.prog[k] = { rev: 0, units: 0, weeks: {}, outside: 0 }), x = a.near[k];
+        s.rev += x.rev; s.units += x.units; s.outside += x.outside;
+        Object.keys(x.weeks).forEach(function (w) { s.weeks[w] = (s.weeks[w] || 0) + x.weeks[w]; });
+      });
+      a.nearMerged = true;
+      merged.push(a.name);
     }
   });
   programs.sort(function (a, b) {                          /* Orchestrator first, like the report */
@@ -399,8 +425,14 @@ function rv_model_() {
     o.chgTotal = (prev && prev.total > 0 && done) ? (o.total - prev.total) / prev.total : null;
     o.chgOrch = (prev && prev.orch > 0 && done) ? (o.orch - prev.orch) / prev.orch : null;
   });
-  var after = { acc: outside['all payments'] || 0, orch: outside[RV_ORCH_TAB] || 0, total: 0 };
-  Object.keys(outside).forEach(function (k) { after.total += outside[k]; });
+  var after = { acc: 0, orch: 0, total: 0 };
+  agents.forEach(function (a) {
+    Object.keys(a.prog).forEach(function (k) {
+      var v = a.prog[k].outside || 0;
+      after.total += v;
+      if (k === RV_ORCH_TAB) after.orch += v; else if (k === 'all payments') after.acc += v;
+    });
+  });
 
   /* ---- checks ---- */
   var mism = agents.filter(function (a) { return Math.abs(a.calc - a.G) > RV_TOL; });
@@ -438,9 +470,11 @@ function rv_model_() {
       : ' vs agents\' targets added up ' + rv_inr_(sumK) + rv_edgeHint_(agents, 'K', sumK - totTgt, C.target))));
   Object.keys(nearMiss).forEach(function (k) {
     var x = nearMiss[k];
+    if (x.agent.nearMerged || !(Math.abs(x.amt) > RV_TOL)) return;
     checks.push(rv_chk_('check', rv_inr_(x.amt) + ' in ' + x.tab + ' for "' + x.owner + '" is NOT counted by CBC: the name differs from "' +
-                         x.agent + '" in ' + sh.getName() + ' only by spaces'));
+                         x.agent.name + '" in ' + sh.getName() + ' only by spaces'));
   });
+  if (merged.length) checks.push(rv_chk_('note', 'Spelled with different spacing in the payment tabs, but counted by CBC, so counted here too: ' + merged.join(', ')));
   if (dupes.length) checks.push(rv_chk_('check', 'Agent listed twice in ' + sh.getName() + ': ' + dupes.join(', ')));
   if (after.total > RV_TOL) checks.push(rv_chk_('note', rv_inr_(after.total) + ' is inside CBC\'s month window but after the last week (W' +
                                         (weekDefs.length ? weekDefs[weekDefs.length - 1].n : '?') + '); CBC counts it in this month'));
@@ -741,6 +775,7 @@ function rv_edgeHint_(agents, f, gap, col) {
 }
 
 function rv_isDate_(v) { return Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime()); }
+function rv_key_(s) { return String(s === null || s === undefined ? '' : s).replace(/\u00a0/g, ' ').toLowerCase(); }
 function rv_norm_(s) { return String(s === null || s === undefined ? '' : s).replace(/[\s\u00a0]+/g, ' ').trim().toLowerCase(); }
 function rv_sum_(list, f) { var t = 0; (list || []).forEach(function (x) { t += Number(x[f]) || 0; }); return t; }
 function rv_round_(v) { return Math.round(v * 100) / 100; }

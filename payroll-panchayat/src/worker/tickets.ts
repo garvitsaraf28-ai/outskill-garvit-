@@ -4,11 +4,11 @@
 import {
   BLOCKED_BY_OPEN_ADJUSTMENT, NEEDS_RESOLUTION_NOTE, OPEN_PAYMENT_STATUSES, OPEN_STATUSES, PREFERRED_RESOLUTION_LABELS,
   PRIORITY_LABELS, STAFF_TRANSITIONS, STATUS_LABELS, type Priority, type Status,
-} from '@shared/constants';
-import { addMonths, monthLabel, payrollCycleLabel, payrollMonthFor } from '@shared/dates';
-import { describeDifference } from '@shared/money';
-import { businessMinutesBetween, computeDueDates, slaState, suggestPriority, type BusinessCalendar } from '@shared/sla';
-import type { TicketCreateInput } from '@shared/schemas';
+} from '../shared/constants';
+import { addMonths, monthLabel, payrollCycleLabel, payrollMonthFor } from '../shared/dates';
+import { describeDifference } from '../shared/money';
+import { businessMinutesBetween, computeDueDates, slaState, suggestPriority, type BusinessCalendar } from '../shared/sla';
+import type { TicketCreateInput } from '../shared/schemas';
 import { loadCalendar, loadSettings, loadSlaPolicies, type Settings } from './config';
 import {
   bad, bool, conflict, enforceRate, forbidden, HttpError, notFound, now, placeholders, unprocessable, uuid, yes,
@@ -417,6 +417,14 @@ function statusStamps(t: TicketRow, to: Status, at: number): { set: string[]; pa
   return { set, params };
 }
 
+/** Reopening restarts the resolution clock from now (the first resolution stays in the history). */
+async function reopenClock(env: Env, t: TicketRow, at: number): Promise<{ set: string[]; params: unknown[] }> {
+  const settings = await loadSettings(env.DB);
+  const [policies, cal] = await Promise.all([loadSlaPolicies(env.DB), loadCalendar(env.DB, settings, t.location_id)]);
+  const due = computeDueDates(at, policies[t.priority], cal);
+  return { set: ['resolution_communicated_at = NULL', 'sla_resolution_due_at = ?', 'sla_paused_minutes = 0', 'sla_paused_at = NULL'], params: [due.resolutionDueAt] };
+}
+
 export async function staffChangeStatus(env: Env, user: AuthUser, t: TicketRow, input: { version: number; to: Status; note: string; noteVisibility: 'employee' | 'internal' }, waitUntil: (p: Promise<unknown>) => void) {
   const db = env.DB;
   if (!STAFF_TRANSITIONS[t.status].includes(input.to)) throw unprocessable(`A ticket that is ${STATUS_LABELS[t.status]} cannot move to ${STATUS_LABELS[input.to]}.`, 'transition');
@@ -432,6 +440,7 @@ export async function staffChangeStatus(env: Env, user: AuthUser, t: TicketRow, 
   }
   const at = now();
   const { set, params } = statusStamps(t, input.to, at);
+  if (input.to === 'reopened') { const r = await reopenClock(env, t, at); set.push(...r.set); params.push(...r.params); }
   const extra = [historyStmt(db, t.id, t.status, input.to, user.id, note && input.noteVisibility === 'internal' ? note : '', at)];
   if (note) {
     const kind = NEEDS_RESOLUTION_NOTE.includes(input.to) && input.noteVisibility === 'employee' ? 'resolution' : input.to === 'awaiting_employee' ? 'info_request' : 'comment';
@@ -525,6 +534,7 @@ export async function employeeAction(env: Env, user: AuthUser, t: TicketRow, act
   }
   if (to) {
     const st = statusStamps(t, to, at);
+    if (to === 'reopened') { const r = await reopenClock(env, t, at); st.set.push(...r.set); st.params.push(...r.params); }
     set.unshift(...st.set);
     params.unshift(...st.params);
     stmts.push(historyStmt(db, t.id, t.status, to, user.id, action === 'accept' ? 'Employee accepted the resolution' : action === 'cancel' ? 'Cancelled by employee' : 'Employee disputed / reopened', at));

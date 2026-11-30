@@ -5,7 +5,8 @@
 //  4. Housekeeping - expired sessions, OAuth states, rate-limit windows, old read notifications.
 // Set-based SQL keeps the number of D1 queries per run small and constant.
 
-import { addBusinessMinutes, minutesPerDay, slaState } from '@shared/sla';
+import { OPEN_STATUSES } from '../shared/constants';
+import { addBusinessMinutes, minutesPerDay, slaState } from '../shared/sla';
 import { loadCalendars, loadSettings } from './config';
 import { now, type Env } from './lib';
 import { audit, notifyManyStmt, slackAlert, type NoteRow } from './notify';
@@ -33,7 +34,7 @@ export async function runMaintenance(env: Env, at = now()) {
   const [cand, rules, hr, admins] = await db.batch([
     db.prepare(`SELECT id, ticket_code, location_id, priority, status, assigned_owner_id, created_at, sla_ack_due_at, sla_resolution_due_at,
           acknowledged_at, resolution_communicated_at, resolved_at, sla_paused_at
-        FROM tickets WHERE status NOT IN ('resolved','closed','duplicate','cancelled')
+        FROM tickets WHERE status IN (${OPEN_STATUSES.map((s) => `'${s}'`).join(',')})
           AND ((acknowledged_at IS NULL AND sla_ack_due_at < ?) OR (resolution_communicated_at IS NULL AND sla_paused_at IS NULL AND sla_resolution_due_at < ?))
         ORDER BY sla_resolution_due_at LIMIT 1000`).bind(at, horizon),
     db.prepare('SELECT trigger, priority, notify_role, level FROM escalation_rules'),
@@ -118,15 +119,20 @@ export async function runMaintenance(env: Env, at = now()) {
   // ---- 3. Campaign deadlines and 4. housekeeping
   const today = new Date(at + 330 * 60_000).toISOString().slice(0, 10);
   const idleMs = Number(env.SESSION_IDLE_MINUTES || 120) * 60_000;
-  followUps.push(
-    db.prepare("UPDATE campaigns SET status = 'under_review', updated_at = ? WHERE status = 'open' AND closes_on < ?").bind(at, today),
-    db.prepare('DELETE FROM sessions WHERE expires_at < ? OR last_seen_at < ?').bind(at, at - idleMs),
-    db.prepare('DELETE FROM oauth_states WHERE created_at < ?').bind(at - 3600_000),
-    db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(at - 86_400_000),
-    db.prepare('DELETE FROM notifications WHERE read_at IS NOT NULL AND created_at < ?').bind(at - 180 * 86_400_000),
-  );
+  const campaignIdx = followUps.length;
+  followUps.push(db.prepare("UPDATE campaigns SET status = 'under_review', updated_at = ? WHERE status = 'open' AND closes_on < ?").bind(at, today));
+  // Housekeeping once an hour (the first run after the hour), using indexed columns only.
+  if (new Date(at).getUTCMinutes() < 15) {
+    followUps.push(
+      db.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(at),
+      db.prepare('DELETE FROM sessions WHERE last_seen_at < ?').bind(at - idleMs),
+      db.prepare('DELETE FROM oauth_states WHERE created_at < ?').bind(at - 3600_000),
+      db.prepare('DELETE FROM rate_limits WHERE window_start < ?').bind(at - 86_400_000),
+      db.prepare('DELETE FROM notifications WHERE created_at < ? AND read_at IS NOT NULL').bind(at - 180 * 86_400_000),
+    );
+  }
   const out = await db.batch(followUps);
-  const campaignsMoved = out[out.length - 5].meta?.changes ?? 0;
+  const campaignsMoved = out[campaignIdx].meta?.changes ?? 0;
 
   if (p1Breaches.length) await slackAlert(env, settings, `Payroll Panchayat: SLA escalation on ${p1Breaches.length} P1 ticket(s): ${p1Breaches.slice(0, 10).join(', ')}. Open the desk to review.`);
   const summary = { candidates: cand.results.length, escalations: fired.length, notifications: notes.length, autoClosed: autoClosed.length, campaignsMoved };

@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import type { z, ZodTypeAny } from 'zod';
-import { firstIssue } from '@shared/schemas';
-import type { Role } from '@shared/constants';
+import { firstIssue } from '../shared/schemas';
+import type { Role } from '../shared/constants';
 
 export interface Env {
   DB: D1Database;

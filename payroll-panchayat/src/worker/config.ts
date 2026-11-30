@@ -1,8 +1,8 @@
 // Settings, calendars and SLA policies loaded from D1 (with sane defaults).
 
-import { calendarFrom, DEFAULT_CALENDAR, DEFAULT_SLA, type BusinessCalendar, type SlaPolicy } from '@shared/sla';
-import { DEFAULT_CYCLE, type CycleConfig } from '@shared/dates';
-import type { Priority } from '@shared/constants';
+import { calendarFrom, DEFAULT_CALENDAR, DEFAULT_SLA, type BusinessCalendar, type SlaPolicy } from '../shared/sla';
+import { DEFAULT_CYCLE, type CycleConfig } from '../shared/dates';
+import type { Priority } from '../shared/constants';
 import { parseJson, type Env } from './lib';
 
 export interface Settings {

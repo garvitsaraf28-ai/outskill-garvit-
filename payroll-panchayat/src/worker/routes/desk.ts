@@ -3,15 +3,15 @@
 
 import { Hono } from 'hono';
 import {
-  BLOCKED_BY_OPEN_ADJUSTMENT, OPEN_PAYMENT_STATUSES, PAYMENT_STATUS_LABELS, PRIORITIES, STAFF_TRANSITIONS, STATUS_LABELS, STATUSES, type Status,
-} from '@shared/constants';
-import { toCsv } from '@shared/csv';
-import { addDays, formatDate, formatDateTime, isoDate, isoDateIST, monthLabel, parseIsoDate, istTime } from '@shared/dates';
-import { formatCampaignCode, isUuid } from '@shared/ids';
+  BLOCKED_BY_OPEN_ADJUSTMENT, OPEN_PAYMENT_STATUSES, OPEN_STATUSES, PAYMENT_STATUS_LABELS, PRIORITIES, STAFF_TRANSITIONS, STATUS_LABELS, STATUSES, type Status,
+} from '../../shared/constants';
+import { toCsv } from '../../shared/csv';
+import { addDays, formatDate, formatDateTime, isoDate, isoDateIST, monthLabel, parseIsoDate, istTime } from '../../shared/dates';
+import { formatCampaignCode, isUuid } from '../../shared/ids';
 import {
   adjustmentSchema, assignSchema, bulkSchema, campaignSchema, commentSchema, duplicateSchema, internalFieldsSchema, prioritySchema,
   rootCauseSchema, savedViewSchema, sessionSchema, slaPauseSchema, statusChangeSchema,
-} from '@shared/schemas';
+} from '../../shared/schemas';
 import { requireAdmin, requireStaff } from '../auth';
 import { loadCalendars, loadSettings } from '../config';
 import { waitUntilOf, bad, conflict, enforceRate, forbidden, intParam, notFound, now, parseBody, placeholders, unprocessable, uuid, yes, type AppEnv, type AuthUser } from '../lib';
@@ -24,7 +24,8 @@ import {
 export const desk = new Hono<AppEnv>();
 desk.use('*', requireStaff);
 
-const OPEN_SQL = "t.status NOT IN ('resolved','closed','duplicate','cancelled')";
+// IN (...) lets SQLite use ix_tickets_status, so open-ticket queries read only open rows.
+const OPEN_SQL = `t.status IN (${OPEN_STATUSES.map((s) => `'${s}'`).join(',')})`;
 const BREACH_SQL = `((t.acknowledged_at IS NULL AND t.sla_ack_due_at < ?) OR (t.resolution_communicated_at IS NULL AND t.resolved_at IS NULL AND t.sla_paused_at IS NULL AND t.sla_resolution_due_at < ?))`;
 const likeEscape = (s: string) => `%${s.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 
@@ -44,6 +45,7 @@ export function buildTicketQuery(u: AuthUser, q: Record<string, string>) {
     case 'resolved': where.push("t.status = 'resolved'"); break;
     case 'closed': where.push("t.status IN ('closed','duplicate','cancelled')"); break;
     case 'open': where.push(OPEN_SQL); break;
+    case 'all': break;
   }
   const list = (v?: string) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : []);
   const statuses = list(q.status).filter((s) => (STATUSES as readonly string[]).includes(s));
@@ -121,24 +123,23 @@ desk.get('/summary', async (c) => {
   const db = c.env.DB;
   const scope = staffScopeSql(u);
   const t = now();
-  const since = t - 90 * 86_400_000;
+  const since = t - 30 * 86_400_000; // recent window keeps this frequent query small
   const [k, adj, fb, done] = await db.batch([
-    db.prepare(`SELECT COUNT(*) AS total,
+    // Only open tickets are read (status index) - this runs on every dashboard refresh.
+    db.prepare(`SELECT COUNT(*) AS open,
         SUM(t.status = 'submitted') AS new,
-        SUM(${OPEN_SQL}) AS open,
-        SUM(${OPEN_SQL} AND t.assigned_owner_id IS NULL) AS unassigned,
-        SUM(${OPEN_SQL} AND t.priority = 'P1') AS critical,
-        SUM(t.status = 'resolved') AS resolved,
-        SUM(t.status = 'closed') AS closed,
-        SUM(${OPEN_SQL} AND ${BREACH_SQL}) AS overdue,
-        SUM(${OPEN_SQL} AND t.reopened_count > 0) AS reopened,
-        SUM(t.assigned_owner_id = ? AND ${OPEN_SQL}) AS mine
-      FROM tickets t WHERE ${scope.sql}`).bind(t, t, u.id, ...scope.params),
+        SUM(t.assigned_owner_id IS NULL) AS unassigned,
+        SUM(t.priority = 'P1') AS critical,
+        SUM(${BREACH_SQL}) AS overdue,
+        SUM(t.reopened_count > 0) AS reopened,
+        SUM(t.assigned_owner_id = ?) AS mine
+      FROM tickets t WHERE ${OPEN_SQL} AND ${scope.sql}`).bind(t, t, u.id, ...scope.params),
     db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(a.approved_correction_paise, a.discrepancy_paise, 0)), 0) AS outstanding
       FROM financial_adjustments a JOIN tickets t ON t.id = a.ticket_id WHERE a.payment_status IN ('pending_approval','approved','scheduled') AND ${scope.sql}`).bind(...scope.params),
     db.prepare(`SELECT COUNT(*) AS n, AVG(f.rating) AS avg, SUM(f.rating >= 4) AS satisfied FROM employee_feedback f JOIN tickets t ON t.id = f.ticket_id WHERE ${scope.sql} AND f.created_at >= ?`).bind(...scope.params, since),
-    db.prepare(`SELECT t.created_at, t.sla_resolution_due_at, COALESCE(t.resolution_communicated_at, t.resolved_at) AS done_at FROM tickets t
-      WHERE ${scope.sql} AND COALESCE(t.resolution_communicated_at, t.resolved_at) >= ?`).bind(...scope.params, since),
+    // resolution_communicated_at is set whenever a ticket is resolved, and it is indexed.
+    db.prepare(`SELECT t.created_at, t.sla_resolution_due_at, t.resolution_communicated_at AS done_at FROM tickets t
+      WHERE t.resolution_communicated_at >= ? AND ${scope.sql}`).bind(since, ...scope.params),
   ]);
   const doneRows = done.results as { created_at: number; sla_resolution_due_at: number; done_at: number }[];
   const met = doneRows.filter((r) => r.done_at <= r.sla_resolution_due_at).length;
@@ -151,7 +152,7 @@ desk.get('/summary', async (c) => {
     slaCompliance: doneRows.length ? met / doneRows.length : null, slaSample: doneRows.length,
     avgResolutionHours: hours.length ? hours.reduce((x, y) => x + y, 0) / hours.length : null,
     csat: f.n ? { avg: f.avg, satisfiedShare: (f.satisfied ?? 0) / f.n, responses: f.n } : null,
-    window: '90 days',
+    window: '30 days',
   });
 });
 

@@ -16,6 +16,7 @@
     "db:migrate:local": "wrangler d1 migrations apply payroll_panchayat --local",
     "db:seed:local": "node scripts/make-demo-seed.mjs > .wrangler/demo-seed.sql && wrangler d1 execute payroll_panchayat --local --file .wrangler/demo-seed.sql",
     "db:migrate:remote": "wrangler d1 migrations apply payroll_panchayat --remote",
+    "e2e": "node scripts/e2e-smoke.cjs",
     "deploy": "npm run build && wrangler d1 migrations apply payroll_panchayat --remote && wrangler deploy"
   },
   "engines": {
@@ -30,6 +31,7 @@
     "radix-ui": "1.8.1",
     "react": "19.2.0",
     "react-dom": "19.2.0",
+    "react-is": "19.2.0",
     "react-markdown": "10.1.0",
     "react-router": "7.18.7",
     "recharts": "3.11.3",

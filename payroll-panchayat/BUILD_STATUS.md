@@ -1,0 +1,61 @@
+# Build status - The Payroll Panchayat
+
+_Last updated: 30 Nov 2026. Everything below was built and run in a development
+environment with synthetic data only._
+
+## Summary
+
+The application is complete for a first release: backend API, database, Google sign-in,
+role-based access, the employee portal, the HR/Finance service desk, CHRO analytics and
+report, administration, scheduled SLA escalations, tests and documentation.
+
+**It is not deployed.** No live URL exists yet. Deployment needs a company Cloudflare
+account, a Google OAuth client and the approvals listed in
+[docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
+
+## Phases
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1. Foundations | Project setup, shared domain logic (dates/IST, payroll cycle, SLA business time, IDs, money, CSV, schemas) | Done |
+| 2. Data | Normalised D1 schema, reference data (locations, categories A-I, SLAs, escalations, draft help articles), read-efficiency indexes, synthetic seed | Done |
+| 3. Auth and access | Google OIDC (PKCE, nonce, JWKS), roster and domain checks, server-side sessions, CSRF, roles with location scope, former-employee grants | Done (live Google sign-in not yet exercised) |
+| 4. Tickets and workflow | Five-step submission, atomic IDs, idempotency, 14 statuses, transitions, internal notes, SLA pause/resume, priority, assignment, corrections, root cause, duplicates, bulk actions, CSV export | Done |
+| 5. Campaigns and appointments | `PPC-YYYYMM` campaigns, sessions and slots, booking with database-level double-booking prevention, day view and attendance | Done |
+| 6. Desk, analytics, admin UI | Dashboard, queue (table/board, saved views, filters), ticket workspace, analytics with definitions, monthly report, admin pages | Done |
+| 7. Notifications and scheduled jobs | In-app notifications; optional Gmail and Slack (off by default); cron for escalations, auto-close, campaign deadlines, housekeeping | Done (email/Slack not tested against live services) |
+| 8. Verification and docs | Unit, integration, concurrency and browser tests; accessibility scan; screenshots; documentation | Done |
+
+## Tests actually executed
+
+| Suite | Command | Result |
+|---|---|---|
+| Unit (domain logic) | `npm run test:unit` | **24 passed** |
+| Worker integration (real Workers runtime + local D1) | `npm run test:worker` | **42 passed** |
+| Type checks (React app and Worker) | `npm run typecheck` | **Passed** |
+| Production build | `npm run build:client` | **Passed** |
+| Browser smoke (Playwright, Chromium) against `wrangler dev` | `npm run e2e` | **22 pages, 0 console errors, ticket submitted end to end, no horizontal scroll at 390 px** |
+| Accessibility (axe-core 4.14, WCAG 2.0/2.1 A + AA rules, light and dark) | part of `npm run e2e` | **0 violations on 22 pages** (after fixing the issues earlier runs found: contrast on the sign-in panel, label/name mismatches on the logo, account menu and notification badge, tab widgets without panels) |
+| Scheduled job | `curl …/cdn-cgi/local/scheduled` on local data | Ran: escalations raised once each, resolved tickets auto-closed |
+| Query plans at scale | `EXPLAIN QUERY PLAN` on 5,243 synthetic tickets | Frequent queries use indexes (docs/COST_AND_USAGE.md) |
+
+Not executed (needs real services or people): Google sign-in end to end, Gmail sending,
+Slack posting, deployment to Cloudflare, load testing against Cloudflare's production
+limits, manual screen-reader testing, penetration testing.
+
+## Known limitations
+
+- Attachments are intentionally disabled (no approved private file store with scanning).
+- Former-employee sign-in with personal Google accounts requires an *External* OAuth consent screen - a security decision; otherwise HR handles Full & Final queries for the person.
+- Very large single requests (roster imports of thousands of rows, big CSV exports) may hit the free plan's CPU limit; workarounds are documented.
+- Help articles are drafts and must be approved by People & Culture before publishing.
+- Usage figures in docs/COST_AND_USAGE.md are estimates from stated assumptions; measure after the first payroll cycle.
+- Retention default (84 months) is a placeholder setting, not a policy.
+- The code is in a personal working repository and should move to an Outskill-owned private repository.
+
+## Next steps
+
+1. IT/security and privacy review; decide the OAuth consent-screen type.
+2. Create the company Cloudflare account and Google OAuth client; deploy following docs/DEPLOYMENT.md.
+3. Import the roster, assign roles, configure SLAs/holidays, approve help articles.
+4. Pilot with one location for one payroll cycle, then roll out.

@@ -3,11 +3,11 @@
 // shown as unavailable until the headcount for that payroll month is entered.
 
 import { Hono } from 'hono';
-import { OPEN_PAYMENT_STATUSES, PRIORITIES, ROOT_CAUSE_LABELS, STATUS_LABELS, type RootCauseCategory, type Status } from '@shared/constants';
-import { addMonths, isPayrollMonth, monthLabel, monthShortLabel, payrollMonthFor } from '@shared/dates';
-import { METRIC_DEFINITIONS } from '@shared/metrics';
-import { formatINR } from '@shared/money';
-import { businessMinutesBetween, minutesPerDay, type BusinessCalendar } from '@shared/sla';
+import { OPEN_PAYMENT_STATUSES, PRIORITIES, ROOT_CAUSE_LABELS, STATUS_LABELS, type RootCauseCategory, type Status } from '../../shared/constants';
+import { addMonths, isPayrollMonth, monthLabel, monthShortLabel, payrollMonthFor } from '../../shared/dates';
+import { METRIC_DEFINITIONS } from '../../shared/metrics';
+import { formatINR } from '../../shared/money';
+import { businessMinutesBetween, minutesPerDay, type BusinessCalendar } from '../../shared/sla';
 import { requireRole } from '../auth';
 import { loadCalendars, loadSettings } from '../config';
 import { bad, now, type AppEnv, type AuthUser, type Ctx } from '../lib';

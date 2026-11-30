@@ -116,8 +116,10 @@ describe('lifecycle', () => {
     expect((await emp.post(`/api/tickets/${t.id}/feedback`, { rating: 4 })).status).toBe(409);
     // Reopen within the window
     expect((await emp.post(`/api/tickets/${t.id}/reopen`, { reason: 'Still not clear why two days were LOP' })).status).toBe(200);
-    const reopened = await env.DB.prepare('SELECT status, reopened_count, resolved_at FROM tickets WHERE id = ?').bind(t.id).first<{ status: string; reopened_count: number; resolved_at: number | null }>();
-    expect(reopened).toMatchObject({ status: 'reopened', reopened_count: 1, resolved_at: null });
+    const reopened = await env.DB.prepare('SELECT status, reopened_count, resolved_at, resolution_communicated_at, sla_resolution_due_at FROM tickets WHERE id = ?').bind(t.id)
+      .first<{ status: string; reopened_count: number; resolved_at: number | null; resolution_communicated_at: number | null; sla_resolution_due_at: number }>();
+    expect(reopened).toMatchObject({ status: 'reopened', reopened_count: 1, resolved_at: null, resolution_communicated_at: null });
+    expect(reopened!.sla_resolution_due_at).toBeGreaterThan(Date.now()); // the resolution clock restarts
   });
 
   it('awaiting-employee tickets return to review when the employee replies', async () => {

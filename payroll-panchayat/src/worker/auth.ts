@@ -3,8 +3,8 @@
 
 import { Hono, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import type { Role } from '@shared/constants';
-import { devLoginSchema } from '@shared/schemas';
+import type { Role } from '../shared/constants';
+import { devLoginSchema } from '../shared/schemas';
 import { allowedDomains, loadSettings } from './config';
 import {
   b64url, b64urlDecode, enforceRate, forbidden, HttpError, isProd, now, parseBody, randomToken, safeEqual,

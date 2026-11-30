@@ -4,14 +4,14 @@
 
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ROLES, type Role } from '@shared/constants';
-import { parseCsv } from '@shared/csv';
-import { isPayrollMonth, payrollCycle } from '@shared/dates';
-import { isUuid } from '@shared/ids';
+import { ROLES, type Role } from '../../shared/constants';
+import { parseCsv } from '../../shared/csv';
+import { isPayrollMonth, payrollCycle } from '../../shared/dates';
+import { isUuid } from '../../shared/ids';
 import {
   categorySchema, escalationRuleSchema, formerAccessSchema, holidaySchema, kbArticleSchema, payrollCycleSchema, rosterImportSchema,
   routingRuleSchema, settingsSchema, slaPolicySchema, subcategorySchema, userCreateSchema, userPatchSchema,
-} from '@shared/schemas';
+} from '../../shared/schemas';
 import { requireAdmin, requireRole } from '../auth';
 import { allowedDomains, loadSettings, type Settings } from '../config';
 import { bad, conflict, forbidden, intParam, notFound, now, parseBody, unprocessable, uuid, type AppEnv, type AuthUser } from '../lib';

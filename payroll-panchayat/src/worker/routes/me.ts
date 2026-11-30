@@ -1,11 +1,11 @@
 // Employee-facing API: everything here is limited to the signed-in employee's own records.
 
 import { Hono } from 'hono';
-import { addMonths, isoDateIST, monthLabel, payrollCycleLabel, payrollMonthFor, salaryCreditDate } from '@shared/dates';
-import { isUuid } from '@shared/ids';
-import { bookingSchema, commentSchema, employeeActionSchema, feedbackSchema, ticketCreateSchema } from '@shared/schemas';
-import { STATUS_LABELS, type Status } from '@shared/constants';
-import { isWorkingDay } from '@shared/sla';
+import { addMonths, isoDateIST, monthLabel, payrollCycleLabel, payrollMonthFor, salaryCreditDate } from '../../shared/dates';
+import { isUuid } from '../../shared/ids';
+import { bookingSchema, commentSchema, employeeActionSchema, feedbackSchema, ticketCreateSchema } from '../../shared/schemas';
+import { STATUS_LABELS, type Status } from '../../shared/constants';
+import { isWorkingDay } from '../../shared/sla';
 import { loadCalendar, loadSettings } from '../config';
 import { bad, conflict, intParam, notFound, now, parseBody, unprocessable, type AppEnv, type Ctx } from '../lib';
 import { audit, hrRecipients, notify } from '../notify';

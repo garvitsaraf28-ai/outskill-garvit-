@@ -17,6 +17,10 @@ const app = new Hono<AppEnv>();
 // never be stored by browsers or shared caches.
 app.use('*', async (c, next) => {
   await next();
+  const path = new URL(c.req.url).pathname;
+  // Static files carry their own headers (public/_headers); their responses are immutable.
+  if (!path.startsWith('/api/') && !path.startsWith('/auth/') && path !== '/api' && path !== '/auth') return;
+  c.res = new Response(c.res.body, c.res);
   const h = c.res.headers;
   h.set('Cache-Control', 'no-store');
   h.set('Pragma', 'no-cache');

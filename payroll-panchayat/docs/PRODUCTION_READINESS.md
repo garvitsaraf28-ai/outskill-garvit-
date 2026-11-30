@@ -15,15 +15,15 @@ refuses to open to employees until they are recorded in Admin → Go-live checkl
 | 3 | Code moved to an Outskill-owned private repository; branch protection on | Needs action | IT |
 | 4 | Company-owned Cloudflare account; Free plan; no billing enabled | Needs action | IT |
 | 5 | Google OAuth client in the company's Google Cloud project; consent screen *Internal* (or *External* only if former-employee sign-in is approved) | Needs approval | IT/security |
-| 6 | `ALLOWED_EMAIL_DOMAINS`, `APP_ORIGIN`, `GOOGLE_CLIENT_ID`, `ENVIRONMENT=production`, `DEV_LOGIN=false` set; `GOOGLE_CLIENT_SECRET` set as a secret | Needs action | Deployer |
-| 7 | Database created, migrations applied, first admin signed in, `BOOTSTRAP_ADMIN_EMAILS` cleared | Needs action | Deployer |
+| 6 | Deployed with the one-click workflow or `npm run deploy` (production mode and developer sign-in off are set automatically); `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `BOOTSTRAP_ADMIN_EMAILS` added as Cloudflare secrets | Needs action | IT |
+| 7 | Database created and migrated by the deploy; first admin signed in; `BOOTSTRAP_ADMIN_EMAILS` secret deleted afterwards | Needs action | IT + CHRO |
 | 8 | Access list filled (roster import or pasted emails); roles assigned (HR with location scope, Finance, at least two admins) **(gate: HR + admin present)** | Needs action | P&C + CHRO |
 | 9 | SLA targets, escalation rules, holidays and retention period agreed and configured **(gate: confirmations)** | Needs approval | P&C (retention: + legal) |
 | 10 | Help articles reviewed; only approved ones published **(gate: confirmation)** | Needs approval | P&C |
 | 10a | Privacy contact entered (shown on the public `/privacy` page) **(gate)** | Needs action | P&C / privacy |
 | 11 | Employees informed (what the portal is for, who can see their queries, what not to share) | Needs action | P&C |
 | 12 | Backup routine set up and one restore tested | Needs action | IT |
-| 13 | Free-plan limits re-checked on Cloudflare's current pricing pages | Needs action | IT |
+| 13 | Free-plan limits re-checked on Cloudflare's current pages (checked 30 Nov 2026 through a web search of the docs - see COST_AND_USAGE.md; glance again at launch) | Mostly done | IT |
 | 14 | Optional: Gmail domain-wide delegation (`gmail.send` only) | Needs approval | IT/security + Workspace admin |
 | 15 | Optional: Slack webhook to a private HR operations channel | Needs approval | IT/security |
 | 16 | Manual accessibility check with a screen reader and keyboard on the main journeys | Needs action | P&C / QA |

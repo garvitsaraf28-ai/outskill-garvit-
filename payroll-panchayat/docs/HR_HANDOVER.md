@@ -34,17 +34,20 @@ admins manage everything inside the portal.
 | 1 | Review the portal and give written approval for real payroll data | IT/security | [APPROVAL_PACK.md](APPROVAL_PACK.md) |
 | 2 | Review privacy (what is collected, who sees it, how long it is kept) and give written approval | Privacy / legal | [APPROVAL_PACK.md](APPROVAL_PACK.md) |
 | 3 | Move the code to an Outskill-owned private GitHub repository | IT | - |
-| 4 | Create a company-owned Cloudflare account on the free plan (no card, no paid plan) | IT | [DEPLOYMENT.md](DEPLOYMENT.md), step 0 |
-| 5 | Set up Google sign-in in the company Google Workspace, and decide whether people who have left may sign in with a personal Gmail for Full & Final queries | IT (Workspace admin) | [DEPLOYMENT.md](DEPLOYMENT.md), step 3 |
-| 6 | Deploy, and enter the company email domain and the first admin's email | IT | [DEPLOYMENT.md](DEPLOYMENT.md), steps 1-7 |
+| 4 | Create a company-owned Cloudflare account on the free plan (no card, no paid plan), and an access key for it | IT, or People & Culture with a shared mailbox | [DEPLOYMENT.md](DEPLOYMENT.md), step 1 |
+| 5 | Put it online: add the key in GitHub and press *Run workflow* | IT | [DEPLOYMENT.md](DEPLOYMENT.md), step 2 |
+| 6 | Set up Google sign-in in the company Google Workspace, and decide whether people who have left may sign in with a personal Gmail for Full & Final queries; add the sign-in settings in Cloudflare | IT (Workspace admin) | [DEPLOYMENT.md](DEPLOYMENT.md), steps 3-4 |
 | 7 | Sign in as the first admin and add a second admin | CHRO | Admin → Access list & roles |
-| 8 | Add everyone who should have access; give the HR (with locations), Finance and admin roles | People & Culture + CHRO | Admin → Access list & roles, Roster import |
+| 8 | Add the People & Culture, Finance and admin staff and give their roles | People & Culture + CHRO | Admin → Access list & roles |
 | 9 | Agree how long closed tickets are kept; review service levels, holidays and help articles; add the privacy contact | People & Culture (+ legal for retention) | Admin → Go-live checklist |
-| 10 | Record both approvals, then open the portal by typing OPEN | Admin | Admin → Go-live checklist |
-| 11 | Tell employees the link, what the portal is for and what not to share | People & Culture | - |
+| 10 | Record both approvals | Admin | Admin → Go-live checklist |
+| 11 | Add every employee who should have access (after the privacy approval) | People & Culture | Admin → Roster import, or *Add people by email* |
+| 12 | Open the portal by typing OPEN | Admin | Admin → Go-live checklist |
+| 13 | Tell employees the link, what the portal is for and what not to share | People & Culture | - |
 
-Steps 1, 2, 5 and 9 are decisions. The portal does not make them for you; it only records
-them and refuses to open until they are recorded.
+Steps 1, 2, 6 and 9 are decisions. The portal does not make them for you; it only records
+them and refuses to open until they are recorded. Before the privacy approval, only the
+staff who set the portal up are added; the employee list follows the approval.
 
 ## Controlling access (Admin → Access list & roles)
 
@@ -106,7 +109,7 @@ More detail is in [DATA_AND_RECORDS.md](DATA_AND_RECORDS.md).
 |---|---|---|
 | File attachments | There is no approved private place to store files yet | Employees describe the issue in text; HR asks for documents through the existing secure channel. Turning attachments on needs new work and IT/security approval |
 | Email and Slack alerts | Built, but untested without real accounts | IT sets them up ([DEPLOYMENT.md](DEPLOYMENT.md), steps 10-11). Before switching them on, use *Send me a test email* or *Send a test Slack message* in Admin → Settings to check they work. In-app notifications always work |
-| Free-plan limits | Written from the developer's knowledge, because Cloudflare's website was blocked where the portal was built | IT checks the current Workers and D1 limits before launch ([COST_AND_USAGE.md](COST_AND_USAGE.md)). Do not switch on a paid plan without approval |
+| Free-plan limits | Checked on 30 Nov 2026 against Cloudflare's documentation. Since 1 Sep 2026 Cloudflare stops the database for the rest of the day (until 05:30 IST) if a daily free limit is passed; the expected peak is about a quarter of the limit | IT watches the database usage in the first two payroll cycles ([COST_AND_USAGE.md](COST_AND_USAGE.md)). Do not switch on a paid plan without approval |
 | Help articles | They start as drafts and state no Outskill policy | People & Culture approves each one; an admin publishes it |
 
 Large roster files no longer need splitting by hand: the portal sends them in parts

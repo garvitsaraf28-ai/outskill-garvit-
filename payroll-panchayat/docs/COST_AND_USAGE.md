@@ -4,26 +4,36 @@
 D1 (Free), Google sign-in (free) and optionally the Gmail API and a Slack incoming
 webhook (free). No paid APIs, no AI APIs, no usage-based billing is switched on.
 
-> **Verify before launch.** The limits below are from my knowledge of Cloudflare's
-> published free-plan limits; I could not open Cloudflare's documentation from the build
-> environment. Check the current Workers and D1 pricing/limits pages before go-live, and
-> do not enable a paid plan without explicit approval.
+> **Checked on 30 Nov 2026** against Cloudflare's documentation pages
+> ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/),
+> [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/),
+> [D1 limits](https://developers.cloudflare.com/d1/platform/limits/),
+> [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/),
+> [D1 free-tier enforcement](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/)).
+> The build environment could not open those pages directly, so the figures were read
+> through a web search of them. Limits change; IT should glance at the pages again at
+> launch. Do not enable a paid plan without explicit approval.
 
-## Free-plan limits that matter (to verify)
+## Free-plan limits that matter
 
-| Service | Limit (Free) | How this app stays inside it |
-|---|---|---|
-| Workers requests | 100,000 per day | Static files (the whole React app) are served without invoking the Worker; only `/api/*` and `/auth/*` run code |
-| Workers CPU time | 10 ms per request | Set-based SQL, indexed queries, small JSON payloads. Heavy one-off actions are the risk - see below |
-| Workers subrequests | 50 per request | Google sign-in uses 2; optional email up to 1 + recipients (capped) |
-| Cron Triggers | a small number per account (5) | One trigger, every 15 minutes |
-| D1 rows read | 5 million per day | Frequent queries are index-only (verified below) |
-| D1 rows written | 100,000 per day | A ticket's whole life is a few dozen rows |
-| D1 storage | 500 MB per database, 5 GB total | Text only; no attachments |
-| D1 queries per request | 50 | Batches, `json_each` for lists, one-statement bulk updates and notifications |
-| D1 bound parameters | 100 per query | ID lists are sent as one JSON parameter |
-| D1 Time Travel | 7 days of point-in-time restore (30 on paid) | Plus regular exports, see BACKUP_RECOVERY.md |
-| Static assets | free, unlimited requests | `public/_headers` sets security headers |
+| Service | Limit (Free) | What happens at the limit | How this app stays inside it |
+|---|---|---|---|
+| Workers requests | 100,000 per day, reset 00:00 UTC (05:30 IST) | Requests fail with error 1027 until the reset | Static files (the whole React app) are served without invoking the Worker; only `/api/*` and `/auth/*` run code |
+| Workers CPU time | 10 ms per request; time spent waiting on the database or network does not count | That request fails with error 1102 | Set-based SQL, indexed queries, small JSON payloads; imports and downloads split into 500-row requests |
+| Workers subrequests | 50 per request | The extra subrequests fail | Google sign-in uses 2; optional email up to 1 + recipients (capped) |
+| Cron Triggers | a small number per account (not re-checked) | - | One trigger, every 15 minutes |
+| D1 rows read | 5 million per day, reset 00:00 UTC | **Since 1 Sep 2026 queries fail until the reset** - the portal would stop working for the rest of that day | Frequent queries are index-only (verified below); the estimated peak is about 28 % of the limit at 2,000 employees |
+| D1 rows written | 100,000 per day, reset 00:00 UTC; each indexed column written also counts a row | **Queries fail until the reset** (as above) | A ticket's whole life is a few dozen rows, plus index entries |
+| D1 storage | 500 MB per database, 5 GB per account, 10 databases per account | Writes fail | Text only; no attachments |
+| D1 queries per request | 50 | The extra queries fail | Batches, `json_each` for lists, one-statement bulk updates and notifications |
+| D1 bound parameters | 100 per query | The query fails | ID lists are sent as one JSON parameter |
+| D1 Time Travel | 7 days of point-in-time restore (30 on paid) | Older points cannot be restored | Plus monthly exports, see BACKUP_RECOVERY.md |
+| Static assets | free, unlimited requests | - | `public/_headers` sets security headers |
+
+Because the D1 daily limits are now enforced, watch **D1 → payroll_panchayat → Metrics**
+during the first two payroll cycles (rows read and written per day). If either passes
+about 60 % of its limit on a normal day, plan a fix or ask for approval of a paid plan
+before it reaches 100 %.
 
 ## Query plans (measured)
 

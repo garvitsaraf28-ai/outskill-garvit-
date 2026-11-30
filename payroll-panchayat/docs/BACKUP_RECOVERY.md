@@ -45,12 +45,12 @@ is lost. Tell People & Culture which period to re-check.
    npx wrangler d1 execute payroll_panchayat_restore --remote --file=payroll-panchayat-YYYYMMDD.sql
    ```
 2. Check counts (tickets, users) in the scratch database.
-3. Either point `wrangler.jsonc` at the restored database (`database_id`) and deploy, or, in a maintenance window, recreate the production database from the file.
+3. In a maintenance window, recreate the production database from the file (the deploy script finds the database by its name, `payroll_panchayat`), or ask a developer to point the Worker at the restored database.
 
 ## Recovering access
 
-- **No admin can sign in:** set `BOOTSTRAP_ADMIN_EMAILS` to a trusted work email and redeploy; that person becomes an admin on sign-in if they are not already a user. If they are already a user, grant the role with `npx wrangler d1 execute payroll_panchayat --remote --command "INSERT INTO user_roles (user_id, role_key, created_at) SELECT id, 'admin', strftime('%s','now')*1000 FROM users WHERE email = '<email>'"`. Clear the variable afterwards.
-- **Compromised secret:** `npx wrangler secret put GOOGLE_CLIENT_SECRET` (after rotating it in Google Cloud), likewise for the Gmail key and Slack webhook. To sign everyone out: `npx wrangler d1 execute payroll_panchayat --remote --command "DELETE FROM sessions"`.
+- **No admin can sign in:** add the secret `BOOTSTRAP_ADMIN_EMAILS` (Cloudflare → Workers & Pages → payroll-panchayat → Settings → Variables and Secrets) with a trusted work email; that person becomes an admin on sign-in if they are not already a user. If they are already a user, grant the role with `npx wrangler d1 execute payroll_panchayat --remote --command "INSERT INTO user_roles (user_id, role_key, created_at) SELECT id, 'admin', strftime('%s','now')*1000 FROM users WHERE email = '<email>'"`. Delete the secret afterwards.
+- **Compromised secret:** rotate it at its source (Google Cloud, Slack), then replace the secret in Cloudflare → Settings → Variables and Secrets (or `npx wrangler secret put <NAME>`); likewise rotate the Cloudflare API token under My Profile → API Tokens. To sign everyone out: `npx wrangler d1 execute payroll_panchayat --remote --command "DELETE FROM sessions"`.
 
 ## Disaster scenarios
 

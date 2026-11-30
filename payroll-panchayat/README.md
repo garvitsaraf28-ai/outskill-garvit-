@@ -72,6 +72,16 @@ sign-in page lists demo people. All of them are invented (`@example.com`):
 
 Trigger the scheduled job locally: `curl http://localhost:8787/cdn-cgi/local/scheduled`.
 
+## Put it online (no terminal needed)
+
+Create a free company Cloudflare account and an access key, add the key to the GitHub
+repository as the secret `CLOUDFLARE_API_TOKEN`, then press **Actions → "Deploy The Payroll
+Panchayat" → Run workflow**. The workflow runs every test, creates the database, applies
+the migrations and deploys in production mode; Google sign-in settings are added as
+secrets in the Cloudflare dashboard. Step by step: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+From a terminal the same is `CLOUDFLARE_API_TOKEN=<token> npm run deploy`, and
+`npm run deploy:check` runs a complete offline check that uploads nothing.
+
 ## Tests
 
 ```bash

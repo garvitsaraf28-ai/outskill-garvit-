@@ -20,6 +20,8 @@ Added for the handover (30 Nov 2026):
   - Email and Slack "send test" buttons.
 - **Signature.** A small "GARVIT" mark in a corner, as on the Sales Dangal board.
 - **Handover documents.** [docs/HR_HANDOVER.md](docs/HR_HANDOVER.md), [docs/APPROVAL_PACK.md](docs/APPROVAL_PACK.md) and [docs/DATA_AND_RECORDS.md](docs/DATA_AND_RECORDS.md).
+- **One-click deployment.** `scripts/deploy.mjs` and the GitHub Action "Deploy The Payroll Panchayat" find or create the database, apply migrations and deploy in production mode, with no file edits. Sign-in settings live as Cloudflare secrets. `npm run deploy:check` (offline) passed; a real deploy has not been run because no company Cloudflare account exists yet.
+- **Free-plan limits checked** against Cloudflare's documentation on 30 Nov 2026, through a web search of the pages. Since 1 Sep 2026 the D1 daily limits are enforced, which is now documented with monitoring guidance.
 
 **It is not deployed.** No live URL exists yet. Deployment needs a company Cloudflare
 account, a Google OAuth client and the approvals listed in
@@ -51,15 +53,17 @@ account, a Google OAuth client and the approvals listed in
 | Scheduled job | `curl …/cdn-cgi/local/scheduled` on local data | Ran: escalations raised once each, resolved tickets auto-closed |
 | Query plans at scale | `EXPLAIN QUERY PLAN` on 5,243 synthetic tickets | Frequent queries use indexes (docs/COST_AND_USAGE.md) |
 
-Not executed (needs real services or people): Google sign-in end to end, Gmail sending,
-Slack posting, deployment to Cloudflare, load testing against Cloudflare's production
-limits, manual screen-reader testing, penetration testing.
+| Deployment check (offline) | `npm run deploy:check` | **Passed**: the Worker bundles with the generated production configuration (production mode, developer sign-in off) |
+
+Not executed (needs real services or people): a real deployment to Cloudflare (no company
+account yet), Google sign-in end to end, Gmail sending, Slack posting, load testing
+against Cloudflare's production limits, manual screen-reader testing, penetration testing.
 
 ## Known limitations
 
 - Attachments are intentionally disabled (no approved private file store with scanning).
 - Former-employee sign-in with personal Google accounts requires an *External* OAuth consent screen - a security decision; otherwise HR handles Full & Final queries for the person.
-- Free-plan limits are written from knowledge, not checked against Cloudflare's current pages (they were blocked in the build environment); IT must verify them. Roster imports and downloads are split into 500-row requests to stay small.
+- Free-plan limits were checked through a web search of Cloudflare's pages (direct access was blocked here); IT should glance at them again at launch. Since 1 Sep 2026 passing a daily D1 limit stops the database until 05:30 IST, so usage should be watched in the first cycles. Roster imports and downloads are split into 500-row requests to stay small.
 - Help articles are drafts and must be approved by People & Culture before publishing.
 - Usage figures in docs/COST_AND_USAGE.md are estimates from stated assumptions; measure after the first payroll cycle.
 - Retention default (84 months) is a placeholder setting, not a policy.

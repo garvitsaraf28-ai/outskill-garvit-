@@ -91,5 +91,5 @@ switch them on until a private, scanned file store is approved.
 If you suspect a data exposure: **pause the portal** (Admin → Go-live checklist - all
 employee sessions end at once), remove access for affected users or roles in Admin →
 Access list & roles (this ends their sessions immediately), rotate
-`GOOGLE_CLIENT_SECRET` and other secrets with `wrangler secret put`, check the audit log,
+`GOOGLE_CLIENT_SECRET` and other secrets (Cloudflare → Settings → Variables and Secrets), check the audit log,
 and inform IT/security and privacy.

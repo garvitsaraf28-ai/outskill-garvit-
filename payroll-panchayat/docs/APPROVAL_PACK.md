@@ -71,9 +71,9 @@ There are no AI services, analytics trackers, advertising or third-party scripts
 fonts. The browser loads code only from the portal's own address (Content Security
 Policy).
 
-**Decision for IT:** where the database lives. When creating it, IT can give Cloudflare a
-location hint (Wrangler's `--location` option; check the current options). Confirm
-whether Outskill has a data-residency requirement before creating it.
+**Decision for IT:** where the database lives. The deploy script asks Cloudflare to create
+it in Asia-Pacific (`D1_LOCATION`, default `apac`), and the location is fixed once it is
+created. Confirm whether Outskill has a data-residency requirement before the first deploy.
 
 ## 5. Security controls (built and tested)
 
@@ -141,7 +141,7 @@ Details are in [SECURITY.md](SECURITY.md) and [BUILD_STATUS.md](../BUILD_STATUS.
 | 3 | Admin and staff access | Admins see all tickets; HR sees its locations. All views of records and downloads are audited | CHRO: who holds which role; review quarterly |
 | 4 | Downloaded files | CSVs and printed records leave the portal's protections | IT/privacy: approve a restricted storage location |
 | 5 | Retention period | Placeholder 84 months | People & Culture + legal |
-| 6 | Hosting on Cloudflare's free plan | No paid plan or usage billing. The limits were written from knowledge, not checked against Cloudflare's current pages | IT: verify current limits and terms; any paid plan needs spending approval |
+| 6 | Hosting on Cloudflare's free plan | No paid plan or usage billing. Limits checked on 30 Nov 2026 (COST_AND_USAGE.md). Since 1 Sep 2026, Cloudflare stops database queries for the rest of the day (until 05:30 IST) once a daily free limit is passed; the estimated peak is about 28 % of the read limit | IT: confirm terms; watch D1 metrics in the first cycles; any paid plan needs spending approval |
 | 7 | Database location | Not yet chosen | IT/privacy (section 4) |
 | 8 | Optional email and Slack | Off; untested against live accounts. Test buttons exist | IT/security, if wanted (Gmail: `gmail.send` scope only) |
 | 9 | Attachments | Disabled | Keep disabled unless a private store with malware scanning and access control is approved |

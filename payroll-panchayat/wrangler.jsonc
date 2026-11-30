@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The Payroll Panchayat - one Worker serves the API and the built React app.
+  "name": "payroll-panchayat",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-08-01",
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Only these paths run the Worker; everything else is a static file (free, not metered).
+    "run_worker_first": ["/api/*", "/auth/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "payroll_panchayat",
+      // Replace with the id printed by: npx wrangler d1 create payroll_panchayat
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // SLA sweep: escalations, breach notices, auto-close after the reopen window.
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    "ENVIRONMENT": "production",
+    "APP_ORIGIN": "https://payroll.example.com",
+    "ALLOWED_EMAIL_DOMAINS": "",
+    "GOOGLE_CLIENT_ID": "",
+    "BOOTSTRAP_ADMIN_EMAILS": "",
+    "SESSION_TTL_HOURS": "12",
+    "SESSION_IDLE_MINUTES": "120",
+    "EMAIL_PROVIDER": "none",
+    "GMAIL_SENDER": "",
+    "DEV_LOGIN": "false"
+  },
+  // Secrets (never in this file): GOOGLE_CLIENT_SECRET, GMAIL_SERVICE_ACCOUNT_JSON, SLACK_WEBHOOK_URL
+  "observability": { "enabled": true }
+}

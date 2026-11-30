@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local development (never commit .dev.vars).
+ENVIRONMENT=development
+APP_ORIGIN=http://localhost:8787
+ALLOWED_EMAIL_DOMAINS=example.com
+DEV_LOGIN=true
+BOOTSTRAP_ADMIN_EMAILS=chro@example.com
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

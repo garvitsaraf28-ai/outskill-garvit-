@@ -1,0 +1,76 @@
+# Put The Payroll Panchayat online, or update it, with one click.
+#
+# HOW TO USE
+#
+#   Actions > "Deploy The Payroll Panchayat" > Run workflow.
+#   It only ever runs when someone with write access presses that button; nothing
+#   deploys on a push.
+#
+# SETUP (once) - Settings > Secrets and variables > Actions > New repository secret
+#
+#   CLOUDFLARE_API_TOKEN    Cloudflare > My Profile > API Tokens > Create token >
+#                           template "Edit Cloudflare Workers", add the permission
+#                           Account > D1 > Edit, limit it to the company account.
+#   CLOUDFLARE_ACCOUNT_ID   only if the token can see more than one account
+#
+#   Optional - the same values can instead be added in Cloudflare
+#   (Workers & Pages > payroll-panchayat > Settings > Variables and Secrets):
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   from the company's Google OAuth client
+#   BOOTSTRAP_ADMIN_EMAILS                    the first admin's work email (clear it after setup)
+#   ALLOWED_EMAIL_DOMAINS                     the company email domain (also settable in the app)
+#   APP_ORIGIN                                only for a custom domain, e.g. https://payroll.company.com
+#
+# WHAT IT DOES
+#
+#   Runs every automated test first and stops if any fails. Then scripts/deploy.mjs
+#   finds or creates the database, applies its migrations, builds and deploys in
+#   production mode (developer sign-in off), and prints the address. Secret values
+#   are never printed. A new installation starts in set-up mode: employees cannot
+#   sign in until an admin completes the go-live checklist with the approvals.
+
+name: Deploy The Payroll Panchayat
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payroll-panchayat-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Check the token is set
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Add the CLOUDFLARE_API_TOKEN repository secret first (see the top of this file)."
+            exit 1
+          fi
+      - run: npm ci
+      - name: Type-check and run all tests
+        run: npm run typecheck && npm test
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          APP_ORIGIN: ${{ secrets.APP_ORIGIN }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          BOOTSTRAP_ADMIN_EMAILS: ${{ secrets.BOOTSTRAP_ADMIN_EMAILS }}
+          ALLOWED_EMAIL_DOMAINS: ${{ secrets.ALLOWED_EMAIL_DOMAINS }}
+        run: node scripts/deploy.mjs

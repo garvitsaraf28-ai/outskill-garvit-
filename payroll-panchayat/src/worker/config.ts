@@ -20,6 +20,12 @@ export interface Settings {
   slackNotifications: boolean;
   retentionMonths: number;
   cadence: { triageDays: number; validationDays: number; sessionDays: number; closureDays: number; reportingDays: number };
+  /** Shown to employees on the Privacy page (for example the People & Culture privacy mailbox). */
+  privacyContact: string;
+  /** Go-live checklist confirmations recorded by an admin. */
+  retentionConfirmed: boolean;
+  slaReviewed: boolean;
+  kbReviewed: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,6 +43,10 @@ export const DEFAULT_SETTINGS: Settings = {
   slackNotifications: false,
   retentionMonths: 84,
   cadence: { triageDays: 1, validationDays: 2, sessionDays: 3, closureDays: 5, reportingDays: 7 },
+  privacyContact: '',
+  retentionConfirmed: false,
+  slaReviewed: false,
+  kbReviewed: false,
 };
 
 export async function loadSettings(db: D1Database): Promise<Settings> {

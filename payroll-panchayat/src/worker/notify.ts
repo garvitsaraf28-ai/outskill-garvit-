@@ -60,6 +60,36 @@ export async function slackAlert(env: Env, settings: Settings, text: string) {
   }
 }
 
+/** Admin "send test" for Slack: reports success or the reason it failed. */
+export async function slackTest(env: Env): Promise<{ ok: boolean; error?: string }> {
+  if (!env.SLACK_WEBHOOK_URL) return { ok: false, error: 'SLACK_WEBHOOK_URL is not set as a secret on the Worker.' };
+  try {
+    const r = await fetch(env.SLACK_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Test message from The Payroll Panchayat. No personal data is sent to this channel.' }) });
+    return r.ok ? { ok: true } : { ok: false, error: `Slack answered ${r.status}.` };
+  } catch {
+    return { ok: false, error: 'Could not reach Slack.' };
+  }
+}
+
+/** Admin "send test" for email: sends a short message to the admin who asked. */
+export async function sendTestEmail(env: Env, to: string): Promise<{ ok: boolean; error?: string }> {
+  if (env.EMAIL_PROVIDER !== 'gmail') return { ok: false, error: 'EMAIL_PROVIDER is not set to gmail on the Worker.' };
+  if (!env.GMAIL_SERVICE_ACCOUNT_JSON || !env.GMAIL_SENDER) return { ok: false, error: 'GMAIL_SENDER or the GMAIL_SERVICE_ACCOUNT_JSON secret is missing.' };
+  let token: string | null = null;
+  try { token = await gmailAccessToken(env); } catch { token = null; }
+  if (!token) return { ok: false, error: 'Google refused the service account. Check domain-wide delegation for the gmail.send scope and the sender mailbox.' };
+  const raw = [`From: ${env.GMAIL_SENDER}`, `To: ${to}`, `Subject: =?UTF-8?B?${btoa('[The Payroll Panchayat] Test email')}?=`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', '',
+    'This is a test from The Payroll Panchayat. Notification emails contain ticket IDs and status only - never amounts or query details.'].join('\r\n');
+  try {
+    const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw: b64url(new TextEncoder().encode(raw)) }),
+    });
+    return r.ok ? { ok: true } : { ok: false, error: `Gmail answered ${r.status}.` };
+  } catch {
+    return { ok: false, error: 'Could not reach Gmail.' };
+  }
+}
+
 // ------------------------------------------------------------------ Gmail (optional)
 
 let gmailToken: { token: string; exp: number } | null = null;

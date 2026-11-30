@@ -21,6 +21,7 @@ interface Reference {
     allowedEmailDomains: string[]; envAllowedEmailDomains: string[]; brandPrimary: string; logoUrl: string; businessHours: { start: string; end: string; workingDays: number[] };
     cycle: { startDay: number; endDay: number }; reopenWindowDays: number; autoCloseResolved: boolean; bookingChangeCutoffHours: number; maxTicketsPerHour: number;
     attachmentsEnabled: boolean; emailNotifications: boolean; slackNotifications: boolean; retentionMonths: number;
+    privacyContact: string; retentionConfirmed: boolean; slaReviewed: boolean; kbReviewed: boolean;
     cadence: { triageDays: number; validationDays: number; sessionDays: number; closureDays: number; reportingDays: number };
   };
 }
@@ -40,6 +41,12 @@ export function SettingsPage() {
     setDomainsText(ref.data.settings.allowedEmailDomains.join(', '));
     setDepts(ref.data.departments.map((d) => ({ id: d.id, name: d.name, isActive: !!d.is_active })));
   }, [ref.data]);
+  const [testResult, setTestResult] = useState<{ channel: 'email' | 'slack'; ok: boolean; error?: string } | null>(null);
+  const test = useMutation({
+    mutationFn: (channel: 'email' | 'slack') => post<{ ok: boolean; error?: string }>('/api/admin/notifications/test', { channel }).then((r) => ({ channel, ...r })),
+    onSuccess: (r) => setTestResult(r),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const save = useMutation({
     mutationFn: () => {
       const { envAllowedEmailDomains: _e, attachmentsEnabled: _a, ...rest } = s!;
@@ -109,6 +116,20 @@ export function SettingsPage() {
           <label className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-sm">Email notifications (needs the Gmail service account set up - see DEPLOYMENT.md)<Switch checked={s.emailNotifications} onCheckedChange={(v) => setS({ ...s, emailNotifications: v })} /></label>
           <label className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-sm">Slack alerts to an HR operations channel (P1 and SLA escalations, ticket IDs only)<Switch checked={s.slackNotifications} onCheckedChange={(v) => setS({ ...s, slackNotifications: v })} /></label>
           <label className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-line px-3 py-2 text-sm text-muted">File attachments - off until a private, approved file store with malware scanning exists and IT/security approves<Switch checked={false} disabled aria-label="Attachments (disabled)" /></label>
+          <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3">
+            <p className="text-sm">Check the set-up before switching alerts on. The test email goes only to you; the Slack test says only that it is a test.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" loading={test.isPending && test.variables === 'email'} disabled={test.isPending} onClick={() => test.mutate('email')}>Send me a test email</Button>
+              <Button type="button" variant="outline" size="sm" loading={test.isPending && test.variables === 'slack'} disabled={test.isPending} onClick={() => test.mutate('slack')}>Send a test Slack message</Button>
+            </div>
+            {testResult && (
+              <Callout tone={testResult.ok ? 'success' : 'warning'}>
+                {testResult.ok
+                  ? (testResult.channel === 'email' ? 'Test email sent. Check your inbox (and spam folder).' : 'Test message sent. Check the Slack channel.')
+                  : <>Not sent: {testResult.error} IT can follow the steps in docs/DEPLOYMENT.md.</>}
+              </Callout>
+            )}
+          </div>
         </CardContent>
       </Card>
       <Card>

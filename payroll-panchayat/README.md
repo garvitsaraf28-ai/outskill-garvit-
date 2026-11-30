@@ -10,8 +10,13 @@ analytics and a printable monthly report.
 
 > **Status:** built and tested locally with synthetic data. **Not deployed.** Real
 > employee payroll submissions must wait for Outskill IT/security and privacy
-> approval. See [BUILD_STATUS.md](BUILD_STATUS.md) and
+> approval, and the app enforces this: a new installation starts in **set-up mode**
+> (staff only) and opens to employees only after an admin records both approvals and
+> completes the go-live checklist. See [BUILD_STATUS.md](BUILD_STATUS.md) and
 > [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
+>
+> **Handing over?** Start with [docs/HR_HANDOVER.md](docs/HR_HANDOVER.md) (People & Culture) and
+> [docs/APPROVAL_PACK.md](docs/APPROVAL_PACK.md) (IT/security and privacy).
 
 ![Employee home](docs/screenshots/02-employee-home.jpg)
 
@@ -22,7 +27,7 @@ analytics and a printable monthly report.
 | **Employees** (350-2,000) | Google sign-in with the company account · five-step ticket form (no Aadhaar, PAN, bank details or passwords asked) · ticket ID `PP-YYYYMM-LOC-NNNN` · progress tracker and conversation · accept / dispute / reopen / cancel · feedback · appointment booking · help articles · in-app notifications |
 | **People & Culture (HR)** | Desk dashboard · queue with filters, saved views, table and board views, bulk actions, CSV export · ticket workspace with internal notes, status workflow (14 statuses), ownership, priority, SLA pause/resume, validation fields, correction and root cause · campaigns `PPC-YYYYMM` with sessions and slots · day view of appointments |
 | **Finance** | Tickets that involve Finance · finance validation · correction amounts, dates and payment status |
-| **CHRO / admin** | Analytics with written metric definitions · executive monthly report (print to PDF) · people and roles · roster CSV import · categories, SLAs, escalations, holidays, routing, settings, branding · help-article approval · former-employee Full & Final access · headcount per payroll · audit log · data retention |
+| **CHRO / admin** | Go-live checklist with recorded IT/security and privacy approvals, and a pause switch · access list (only listed emails can sign in; paste emails to add, remove access instantly) · roster CSV import of any size · records & data (where everything is saved, printable case records, ticket register and message log downloads) · analytics with written metric definitions · executive monthly report (print to PDF) · categories, SLAs, escalations, holidays, routing, settings, branding, email/Slack test · help-article approval · former-employee Full & Final access · headcount per payroll · audit log · data retention |
 
 Locations: Bengaluru (BLR), Hyderabad (HYD), Bhubaneswar (BBSR), Remote / Others (OTH).
 Payroll cycle: 27th of the previous month to the 26th; salary on the last working day.
@@ -70,7 +75,7 @@ Trigger the scheduled job locally: `curl http://localhost:8787/cdn-cgi/local/sch
 ## Tests
 
 ```bash
-npm test             # 24 unit + 42 Worker integration tests (runs inside the Workers runtime with a local D1)
+npm test             # 29 unit + 56 Worker integration tests (runs inside the Workers runtime with a local D1)
 npm run typecheck    # both TypeScript projects
 npm run e2e          # browser smoke + accessibility scan (needs `npm run dev` running and Playwright)
 ```
@@ -86,7 +91,13 @@ locking, resolution note, open correction blocks resolve); SLA pause/resume; dup
 linking; bulk actions; escalations fire once; auto-close; one booking per slot even
 under simultaneous clicks; one booking per employee per campaign; session maximum;
 roster import with dry run; attachments stay off; at least one admin remains; only
-admins publish help articles; headcount-based rates only when headcount exists.
+admins publish help articles; headcount-based rates only when headcount exists; the
+go-live gate (employees refused in set-up and paused modes, existing sessions blocked,
+opening refused until approvals and checklist are complete, pausing ends employee
+sessions, admin-only); access list (company domain only, safe to repeat, revoke and
+re-add); a complete roster removes access only for the missing person and leaves
+everyone else unchanged; register, message log and case records never contain internal
+notes and are audited; paged exports without repeated headers or rows.
 
 ## Project layout
 
@@ -104,6 +115,9 @@ payroll-panchayat/
 
 ## Documentation
 
+- **[Handover to People & Culture](docs/HR_HANDOVER.md)** - start here
+- **[Approval pack for IT/security and privacy](docs/APPROVAL_PACK.md)**
+- [Data and records](docs/DATA_AND_RECORDS.md) - where everything is saved; case records, register, audit
 - [Architecture](docs/ARCHITECTURE.md)
 - [Deployment guide](docs/DEPLOYMENT.md) - accounts, Google OAuth, D1, secrets, domain, first admin, roster
 - [Admin & People & Culture guide](docs/ADMIN_GUIDE.md)
@@ -125,3 +139,4 @@ payroll-panchayat/
 - Technical controls are not a compliance certification. See [docs/SECURITY.md](docs/SECURITY.md).
 - This code currently lives in a personal working repository. Move it to an
   Outskill-owned private repository before any production use.
+- The small "GARVIT" mark in a corner of the sign-in page, the sidebar and the privacy page is the maker's signature.

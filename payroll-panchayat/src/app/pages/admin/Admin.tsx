@@ -1,4 +1,4 @@
-import { CalendarCog, ClipboardList, FileClock, FileUp, Library, ListTree, Settings, ShieldCheck, UserRoundCog, Users } from 'lucide-react';
+import { Archive, CalendarCog, ClipboardList, FileClock, FileUp, Library, ListTree, Rocket, Settings, ShieldCheck, UserRoundCog, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router';
 import { PageHeader } from '@/components/ui';
@@ -7,6 +7,8 @@ import { cn } from '@/lib/utils';
 import { PeoplePage, RosterPage } from './People';
 import { CategoriesPage, SettingsPage, SlaPage } from './Config';
 import { AuditPage, CyclesPage, FormerAccessPage, KbEditor, KbPage, RetentionPage } from './Ops';
+import { GoLivePage } from './GoLive';
+import { RecordsPage } from './Records';
 
 interface Section { path: string; label: string; icon: ReactNode; element: ReactNode; allowed: boolean }
 
@@ -14,8 +16,10 @@ export default function Admin() {
   const { user } = useSession();
   const a = user.isAdmin, hr = user.isHr, fin = user.isFinance;
   const sections: Section[] = [
-    { path: 'people', label: 'People & roles', icon: <Users />, element: <PeoplePage />, allowed: a },
+    { path: 'go-live', label: 'Go-live checklist', icon: <Rocket />, element: <GoLivePage />, allowed: a },
+    { path: 'people', label: 'Access list & roles', icon: <Users />, element: <PeoplePage />, allowed: a },
     { path: 'roster', label: 'Roster import', icon: <FileUp />, element: <RosterPage />, allowed: a },
+    { path: 'records', label: 'Records & data', icon: <Archive />, element: <RecordsPage />, allowed: a },
     { path: 'settings', label: 'Settings', icon: <Settings />, element: <SettingsPage />, allowed: a },
     { path: 'categories', label: 'Categories', icon: <ListTree />, element: <CategoriesPage />, allowed: a },
     { path: 'sla', label: 'SLAs, holidays & routing', icon: <CalendarCog />, element: <SlaPage />, allowed: a },

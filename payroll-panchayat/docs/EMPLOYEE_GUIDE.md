@@ -13,6 +13,11 @@ Aadhaar, PAN or bank details.
 If you have left the organisation and People & Culture has given you Full & Final access,
 use **Former employee sign-in** with the personal Google account they registered.
 
+Only people on the portal's access list can sign in. If you see *not open yet* or
+*paused*, People & Culture has not opened the portal or has paused it for now; nothing
+you submitted is lost. **How your data is handled** (linked on the sign-in page, address
+`/privacy`) explains what is stored, who can see it and how long it is kept.
+
 ## Raising a ticket (about three minutes)
 
 1. **About you** - your Employee ID, office and department (filled from the employee list where available).

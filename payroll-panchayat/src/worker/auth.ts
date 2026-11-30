@@ -11,6 +11,7 @@ import {
   sha256Hex, uuid, type AppEnv, type AuthUser, type Env, type Profile,
 } from './lib';
 import { audit } from './notify';
+import { loadGoLive } from './portal';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -67,10 +68,11 @@ export async function loadUser(env: Env, token: string): Promise<AuthUser | null
   if (t - s.last_seen_at > 5 * 60_000) {
     await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?').bind(t, hash).run();
   }
-  const [roleRows, prof] = await Promise.all([
+  const [roleRows, prof, goLive] = await Promise.all([
     env.DB.prepare('SELECT role_key, location_id FROM user_roles WHERE user_id = ?').bind(s.user_id).all<{ role_key: Role; location_id: number | null }>(),
     env.DB.prepare('SELECT employee_code, location_id, department_id, designation, employment_status FROM employee_profiles WHERE user_id = ?')
       .bind(s.user_id).first<{ employee_code: string | null; location_id: number | null; department_id: number | null; designation: string; employment_status: 'active' | 'exited' }>(),
+    loadGoLive(env.DB),
   ]);
   const profile: Profile | null = prof
     ? { employeeCode: prof.employee_code, locationId: prof.location_id, departmentId: prof.department_id, designation: prof.designation, employmentStatus: prof.employment_status }
@@ -92,6 +94,7 @@ export async function loadUser(env: Env, token: string): Promise<AuthUser | null
   const isHr = roles.has('hr');
   const isFinance = roles.has('finance');
   return {
+    portal: goLive.status,
     id: s.user_id, email: s.email, name: s.name, kind: s.kind, roles: [...roles],
     hrLocations: hrAll ? 'all' : hrLocs, isHr, isFinance, isAdmin, isStaff: isAdmin || isHr || isFinance,
     profile, csrfToken: s.csrf_token, sessionHash: hash,
@@ -103,6 +106,11 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const token = getCookie(c, cookieName(c.env));
   const user = token ? await loadUser(c.env, token) : null;
   if (!user) throw new HttpError(401, 'unauthenticated', 'Please sign in again.');
+  // Go-live gate: until the portal is open, only staff can use the API. /api/session
+  // still answers so the app can explain that the portal is not open.
+  if (!user.isStaff && user.portal !== 'live' && !(c.req.method === 'GET' && new URL(c.req.url).pathname === '/api/session')) {
+    throw new HttpError(403, 'portal_closed', user.portal === 'paused' ? 'The Payroll Panchayat is temporarily paused by People & Culture.' : 'The Payroll Panchayat is not open yet.');
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
     checkOrigin(c.env, c.req.raw);
     const header = c.req.header('X-CSRF-Token') ?? '';
@@ -220,6 +228,8 @@ authRoutes.get('/callback', async (c) => {
         ORDER BY g.created_at DESC LIMIT 1`,
     ).bind(email).first<{ employee_user_id: string }>();
     if (!grant) return fail('no_grant');
+    const gate = (await loadGoLive(env.DB)).status;
+    if (gate !== 'live') return fail(gate === 'paused' ? 'paused' : 'not_open');
     const s = await createSession(env, grant.employee_user_id, 'former');
     setSessionCookie(c, s.token, s.maxAge);
     await audit(env.DB, { id: grant.employee_user_id, email }, 'auth.login_former', 'user', grant.employee_user_id, {});
@@ -228,7 +238,12 @@ authRoutes.get('/callback', async (c) => {
 
   const domain = email.split('@')[1] ?? '';
   const domains = allowedDomains(env, settings);
-  if (!domains.includes(domain) || claims.hd?.toLowerCase() !== domain) return fail('domain_not_allowed');
+  const hd = claims.hd?.toLowerCase() ?? '';
+  // Only accounts managed by the company's Google Workspace (hd claim), and only on
+  // an allowed domain. The first admin named at deployment may sign in before the
+  // domain is configured, but still only with a managed Workspace account.
+  if (!hd || !(hd === domain || domains.includes(hd))) return fail('domain_not_allowed');
+  if (!isBootstrap(env, email) && !domains.includes(domain)) return fail('domain_not_allowed');
   const userId = await findOrBootstrapUser(env, email, claims.name ?? email);
   if (!userId) return fail('not_in_roster');
   const u = await env.DB.prepare(
@@ -237,18 +252,31 @@ authRoutes.get('/callback', async (c) => {
   if (!u || u.status !== 'active') return fail('access_revoked');
   const isAdmin = await env.DB.prepare("SELECT 1 FROM user_roles WHERE user_id = ? AND role_key = 'admin'").bind(userId).first();
   if (u.employment_status === 'exited' && !isAdmin) return fail('access_revoked');
+  const gate = (await loadGoLive(env.DB)).status;
+  if (gate !== 'live') {
+    const staff = await env.DB.prepare("SELECT 1 FROM user_roles WHERE user_id = ? AND role_key IN ('hr','finance','admin')").bind(userId).first();
+    if (!staff) return fail(gate === 'paused' ? 'paused' : 'not_open');
+  }
+  // Replace a placeholder name (made from the email address) with the Google profile name on first sign-in.
+  if (claims.name) await env.DB.prepare('UPDATE users SET name = ?, updated_at = ? WHERE id = ? AND last_login_at IS NULL AND name = ?').bind(claims.name.slice(0, 120), now(), userId, nameFromEmail(email)).run();
   const s = await createSession(env, userId, 'employee');
   setSessionCookie(c, s.token, s.maxAge);
   await audit(env.DB, { id: userId, email }, 'auth.login', 'user', userId, {});
   return c.redirect(safeNext(st.next_path));
 });
 
+const isBootstrap = (env: Env, email: string) => (env.BOOTSTRAP_ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean).includes(email);
+
+/** "asha.rao@company.com" -> "Asha Rao" (placeholder until the person signs in). */
+export function nameFromEmail(email: string): string {
+  return (email.split('@')[0] ?? '').split(/[._-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') || email;
+}
+
 /** Roster users only - except the bootstrap admins named in the deployment's environment. */
 async function findOrBootstrapUser(env: Env, email: string, name: string): Promise<string | null> {
   const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
   if (existing) return existing.id;
-  const bootstrap = (env.BOOTSTRAP_ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (!bootstrap.includes(email)) return null;
+  if (!isBootstrap(env, email)) return null;
   const id = uuid();
   const t = now();
   await env.DB.batch([
@@ -284,6 +312,13 @@ authRoutes.post('/dev-login', async (c) => {
   const { email } = await parseBody(c, devLoginSchema);
   const u = await c.env.DB.prepare('SELECT id, status FROM users WHERE email = ?').bind(email).first<{ id: string; status: string }>();
   if (!u || u.status !== 'active') throw forbidden('No active user with that email.');
+  const gate = (await loadGoLive(c.env.DB)).status;
+  if (gate !== 'live') {
+    const staff = await c.env.DB.prepare("SELECT 1 FROM user_roles WHERE user_id = ? AND role_key IN ('hr','finance','admin')").bind(u.id).first();
+    if (!staff) throw new HttpError(403, 'portal_closed', gate === 'paused'
+      ? 'The Payroll Panchayat is paused by People & Culture. Only People & Culture, Finance and admins can sign in.'
+      : 'The Payroll Panchayat is not open yet. Only People & Culture, Finance and admins can sign in.');
+  }
   const s = await createSession(c.env, u.id, 'employee');
   setSessionCookie(c, s.token, s.maxAge);
   return c.json({ ok: true });
@@ -296,4 +331,10 @@ authRoutes.get('/dev-users', async (c) => {
       WHERE u.status = 'active' GROUP BY u.id ORDER BY (roles IS NULL), u.name LIMIT 40`,
   ).all();
   return c.json({ users: results });
+});
+
+/** What the Privacy page shows before sign-in: retention, contact and portal state. Nothing personal. */
+authRoutes.get('/privacy-info', async (c) => {
+  const [s, g] = await Promise.all([loadSettings(c.env.DB), loadGoLive(c.env.DB)]);
+  return c.json({ retentionMonths: s.retentionMonths, privacyContact: s.privacyContact, attachments: false, portal: g.status });
 });

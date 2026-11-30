@@ -37,6 +37,8 @@ export async function seedPeople() {
   }
   // Tests submit many tickets per person; the per-person hourly limit has its own test.
   stmts.push(env.DB.prepare("UPDATE settings SET value = '1000' WHERE key = 'maxTicketsPerHour'"));
+  // Most tests run with the portal open; the go-live gate has its own test file.
+  stmts.push(env.DB.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('goLive', ?, ?)").bind(JSON.stringify({ status: 'live', liveSince: t, changedAt: t, pausedReason: '', itSecurity: null, privacy: null }), t));
   await env.DB.batch(stmts);
 }
 

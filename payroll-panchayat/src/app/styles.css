@@ -86,6 +86,7 @@
   body { background: white; color: black; }
   .print-break { break-before: page; }
   main { padding: 0 !important; }
+  .app-content { padding-left: 0 !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -3,6 +3,7 @@ import { ArrowRight, CalendarCheck2, FlaskConical, LockKeyhole, MessagesSquare, 
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { APP_DESCRIPTION, APP_TAGLINE } from '@shared/constants';
+import { Signature } from '@/components/Signature';
 import { Badge, Button, Callout } from '@/components/ui';
 
 const ERRORS: Record<string, string> = {
@@ -14,6 +15,8 @@ const ERRORS: Record<string, string> = {
   not_in_roster: 'Your account is not on the employee list yet. Please contact People & Culture.',
   access_revoked: 'Your access to The Payroll Panchayat is not active. Please contact People & Culture.',
   no_grant: 'There is no active Full & Final access for this email. Please contact People & Culture.',
+  not_open: 'The Payroll Panchayat is not open to employees yet. People & Culture will tell you when it opens.',
+  paused: 'The Payroll Panchayat is paused by People & Culture for now. Nothing you submitted is lost. Please try again later.',
 };
 
 function GoogleIcon() {
@@ -50,7 +53,10 @@ function DevPicker({ next }: { next: string }) {
               onClick={async () => {
                 setBusy(u.email); setErr(null);
                 const r = await fetch('/auth/dev-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: u.email }) });
-                if (r.ok) window.location.assign(next); else { setErr('Sign-in failed'); setBusy(null); }
+                if (r.ok) { window.location.assign(next); return; }
+                let msg = 'Sign-in failed';
+                try { msg = ((await r.json()) as { error?: { message?: string } }).error?.message ?? msg; } catch { /* not JSON */ }
+                setErr(msg); setBusy(null);
               }}
             >
               <span className="min-w-0">
@@ -93,7 +99,7 @@ export function LoginPage() {
         <p className="relative text-xs text-white/85">People &amp; Culture · Outskill</p>
       </section>
 
-      <section className="flex items-center justify-center px-5 py-12">
+      <section className="relative flex items-center justify-center px-5 py-12">
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <img src="/favicon.svg" alt="" className="size-10 rounded-xl" />
@@ -115,8 +121,10 @@ export function LoginPage() {
             <a className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-brand-text hover:underline" href="/auth/login?mode=former">Former employee sign-in <ArrowRight className="size-4" /></a>
           </div>
           <p className="mt-6 flex items-start gap-2 text-xs text-muted"><ShieldCheck className="mt-px size-4 shrink-0" />We never ask for your password, OTP, Aadhaar, PAN or bank details here.</p>
+          <p className="mt-2 pl-6 text-xs"><a href="/privacy" className="text-muted underline underline-offset-2 hover:text-fg">How your data is handled</a></p>
           <DevPicker next={next} />
         </div>
+        <Signature className="absolute bottom-4 right-5" />
       </section>
     </div>
   );

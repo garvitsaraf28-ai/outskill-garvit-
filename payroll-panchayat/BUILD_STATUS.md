@@ -9,6 +9,18 @@ The application is complete for a first release: backend API, database, Google s
 role-based access, the employee portal, the HR/Finance service desk, CHRO analytics and
 report, administration, scheduled SLA escalations, tests and documentation.
 
+Added for the handover (30 Nov 2026):
+
+- **Go-live gate.** The portal starts in set-up mode (staff only) and opens to employees only after an admin records IT/security and privacy approval and completes the checklist. A pause switch signs employees out at once.
+- **Access list.** Only listed emails can sign in. Admins add people by pasting emails, and remove or restore access in one step.
+- **Records & data.** Shows where everything is saved, a printable case record per ticket, and ticket register and message log downloads (admin only, never internal notes, audited). There is also a public privacy page.
+- **Limits removed.**
+  - Roster files of any size (checked and sent in 500-row parts).
+  - Paged queue exports.
+  - Email and Slack "send test" buttons.
+- **Signature.** A small "GARVIT" mark in a corner, as on the Sales Dangal board.
+- **Handover documents.** [docs/HR_HANDOVER.md](docs/HR_HANDOVER.md), [docs/APPROVAL_PACK.md](docs/APPROVAL_PACK.md) and [docs/DATA_AND_RECORDS.md](docs/DATA_AND_RECORDS.md).
+
 **It is not deployed.** No live URL exists yet. Deployment needs a company Cloudflare
 account, a Google OAuth client and the approvals listed in
 [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
@@ -30,12 +42,12 @@ account, a Google OAuth client and the approvals listed in
 
 | Suite | Command | Result |
 |---|---|---|
-| Unit (domain logic) | `npm run test:unit` | **24 passed** |
-| Worker integration (real Workers runtime + local D1) | `npm run test:worker` | **42 passed** |
+| Unit (domain logic, access-list parsing, roster splitting) | `npm run test:unit` | **29 passed** |
+| Worker integration (real Workers runtime + local D1), including the go-live gate, access list, records and paged exports | `npm run test:worker` | **56 passed** |
 | Type checks (React app and Worker) | `npm run typecheck` | **Passed** |
 | Production build | `npm run build:client` | **Passed** |
-| Browser smoke (Playwright, Chromium) against `wrangler dev` | `npm run e2e` | **22 pages, 0 console errors, ticket submitted end to end, no horizontal scroll at 390 px** |
-| Accessibility (axe-core 4.14, WCAG 2.0/2.1 A + AA rules, light and dark) | part of `npm run e2e` | **0 violations on 22 pages** (after fixing the issues earlier runs found: contrast on the sign-in panel, label/name mismatches on the logo, account menu and notification badge, tab widgets without panels) |
+| Browser smoke (Playwright, Chromium) against `wrangler dev` | `npm run e2e` | **32 pages, 0 console errors, no horizontal scroll at 390 px (6 pages checked).** Steps verified: a ticket submitted end to end; the queue export downloaded with one header; the ticket register downloaded with 135 of 135 tickets; 2 people added by pasting emails (a Gmail address refused); a case record opened; the portal paused (employee sign-in refused, 403) and reopened (employee sign-in 200) |
+| Accessibility (axe-core 4.14, WCAG 2.0/2.1 A + AA rules, light and dark) | part of `npm run e2e` | **0 violations on 32 pages.** Fixed along the way: contrast on the sign-in panel; label/name mismatches on the logo, account menu and notification badge; tab widgets without panels; scrollable tables that could not be reached by keyboard |
 | Scheduled job | `curl …/cdn-cgi/local/scheduled` on local data | Ran: escalations raised once each, resolved tickets auto-closed |
 | Query plans at scale | `EXPLAIN QUERY PLAN` on 5,243 synthetic tickets | Frequent queries use indexes (docs/COST_AND_USAGE.md) |
 
@@ -47,7 +59,7 @@ limits, manual screen-reader testing, penetration testing.
 
 - Attachments are intentionally disabled (no approved private file store with scanning).
 - Former-employee sign-in with personal Google accounts requires an *External* OAuth consent screen - a security decision; otherwise HR handles Full & Final queries for the person.
-- Very large single requests (roster imports of thousands of rows, big CSV exports) may hit the free plan's CPU limit; workarounds are documented.
+- Free-plan limits are written from knowledge, not checked against Cloudflare's current pages (they were blocked in the build environment); IT must verify them. Roster imports and downloads are split into 500-row requests to stay small.
 - Help articles are drafts and must be approved by People & Culture before publishing.
 - Usage figures in docs/COST_AND_USAGE.md are estimates from stated assumptions; measure after the first payroll cycle.
 - Retention default (84 months) is a placeholder setting, not a policy.
@@ -55,7 +67,7 @@ limits, manual screen-reader testing, penetration testing.
 
 ## Next steps
 
-1. IT/security and privacy review; decide the OAuth consent-screen type.
+1. IT/security and privacy review using docs/APPROVAL_PACK.md; decide the OAuth consent-screen type.
 2. Create the company Cloudflare account and Google OAuth client; deploy following docs/DEPLOYMENT.md.
 3. Import the roster, assign roles, configure SLAs/holidays, approve help articles.
 4. Pilot with one location for one payroll cycle, then roll out.

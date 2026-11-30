@@ -2,7 +2,7 @@
 // notes, workflow, ownership, SLA, internal fields, correction and root cause.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Lock, MessageSquareReply, PauseCircle, PlayCircle, Send } from 'lucide-react';
+import { ArrowLeft, Lock, MessageSquareReply, PauseCircle, PlayCircle, Printer, Send } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -154,7 +154,8 @@ export default function DeskTicket() {
         eyebrow={<span className="font-mono normal-case tracking-normal">{t.code}</span>}
         title={t.title}
         description={`${t.category} › ${t.subcategory} · ${t.payrollMonthLabel} payroll · ${t.location}`}
-        actions={<div className="flex flex-wrap items-center gap-2"><StatusBadge status={t.status} /><PriorityBadge priority={t.priority} /><SlaPill state={t.sla.ack} dueAt={t.sla.ackDueAt} label="Ack" /><SlaPill state={t.sla.paused ? 'paused' : t.sla.resolution} dueAt={t.sla.resolutionDueAt} label="Resolve" /></div>}
+        actions={<div className="flex flex-wrap items-center gap-2"><StatusBadge status={t.status} /><PriorityBadge priority={t.priority} /><SlaPill state={t.sla.ack} dueAt={t.sla.ackDueAt} label="Ack" /><SlaPill state={t.sla.paused ? 'paused' : t.sla.resolution} dueAt={t.sla.resolutionDueAt} label="Resolve" />
+          <Button asChild variant="outline" size="sm"><Link to={`/desk/tickets/${t.id}/record`}><Printer />Case record</Link></Button></div>}
       />
       {t.escalationLevel > 0 && !closed && <Callout tone="danger" className="mb-5" title={`Escalated (level ${t.escalationLevel})`}>This ticket triggered an SLA escalation. Please prioritise it.</Callout>}
 

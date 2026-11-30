@@ -9,6 +9,7 @@ import {
   Badge, Button, Checkbox, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, PageHeader, Pagination, Select, Skeleton, Table, TableWrap, Td, Th,
 } from '@/components/ui';
 import { del, errorMessage, get, post, qs } from '@/lib/api';
+import { downloadPagedCsv, todayIST } from '@/lib/download';
 import { useSession } from '@/lib/session';
 import { cn, timeAgo } from '@/lib/utils';
 import { useMeta } from '../employee/Home';
@@ -74,7 +75,13 @@ export default function DeskQueue() {
   const rows = list.data?.rows ?? [];
   const allChecked = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const exportHref = `/api/desk/export.csv${qs(filters)}`;
+  // Fetched 500 rows at a time and joined in the browser, so large exports never time out.
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const exportCsv = useMutation({
+    mutationFn: () => downloadPagedCsv(`/api/desk/export.csv${qs(filters)}`, `payroll-panchayat-tickets-${todayIST()}.csv`, (done, total) => setExportProgress({ done, total })),
+    onSuccess: (n) => { toast.success(`Exported ${n} ticket${n === 1 ? '' : 's'}`); setExportProgress(null); },
+    onError: (e) => { toast.error(errorMessage(e)); setExportProgress(null); },
+  });
   const board = useMemo(() => GROUPS.map(([g, label]) => ({ g, label, rows: rows.filter((r) => STATUS_GROUP[r.status as Status] === g) })), [rows]);
 
   return (
@@ -85,7 +92,7 @@ export default function DeskQueue() {
             <Button size="sm" variant={layout === 'table' ? 'secondary' : 'ghost'} onClick={() => setLayout('table')} aria-pressed={layout === 'table'}><List />Table</Button>
             <Button size="sm" variant={layout === 'board' ? 'secondary' : 'ghost'} onClick={() => setLayout('board')} aria-pressed={layout === 'board'}><Columns3 />Board</Button>
           </div>
-          <Button asChild variant="outline" size="sm"><a href={exportHref} download><Download />Export CSV</a></Button>
+          <Button variant="outline" size="sm" loading={exportCsv.isPending} onClick={() => exportCsv.mutate()}>{!exportCsv.isPending && <Download />}{exportProgress ? `Exporting ${exportProgress.done} of ${exportProgress.total}` : 'Export CSV'}</Button>
         </>}
       />
 

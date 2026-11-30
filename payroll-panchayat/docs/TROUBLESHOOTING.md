@@ -6,8 +6,10 @@
 |---|---|---|
 | Google sign-in has not been configured (`sso_not_configured`) | `GOOGLE_CLIENT_ID` or the `GOOGLE_CLIENT_SECRET` secret is missing | Set both (DEPLOYMENT.md step 3-4) |
 | Please sign in with your company account (`domain_not_allowed`) | Email domain or Google `hd` not in the allowed domains | Add the domain in `ALLOWED_EMAIL_DOMAINS` or Admin → Settings |
-| Not on the employee list (`not_in_roster`) | The person is not in `users` | Import the roster or add the person (Admin → People) |
-| Access not active (`access_revoked`) | User revoked, or marked exited | Re-activate in Admin → People, or grant Full & Final access |
+| Not on the employee list (`not_in_roster`) | The email is not on the access list | Admin → Access list & roles → *Add people by email* (or import the roster) |
+| Access not active (`access_revoked`) | Access removed, or marked exited | Open the person → *Restore access*, or grant Full & Final access |
+| Not open to employees yet (`not_open`) | The portal is in set-up mode; only HR, Finance and admins can sign in | Expected before go-live. An admin completes Admin → Go-live checklist and opens it |
+| Paused by People & Culture (`paused`) | An admin paused the portal | Admin → Go-live checklist → *Open to employees* when ready |
 | No active Full & Final access (`no_grant`) | Former-employee sign-in without a matching, unexpired grant | Admin → Former employees → Grant access with the exact personal email |
 | Sign-in link expired (`state_expired`) | More than 10 minutes on Google's page, or the back button | Start again |
 | Google could not confirm (`google_error`) | Wrong client secret, redirect URI mismatch or clock problems | Check the OAuth client's redirect URI is exactly `APP_ORIGIN/auth/callback` |
@@ -18,6 +20,9 @@
 | Symptom | Cause | Fix |
 |---|---|---|
 | "Your session check failed. Refresh the page" | CSRF token mismatch (an old tab after signing in again) | Refresh |
+| Employee sees "not open yet" or "paused" (`portal_closed`) | Set-up or paused mode | See the go-live checklist; staff are not affected |
+| *Open to employees* is greyed out, or "Complete the checklist first" | A required checklist item is missing | The checklist lists it, with a link to where it is done |
+| Email or Slack test says "Not sent: …" | The named setting or secret is missing, or Google/Slack refused | Follow DEPLOYMENT.md steps 10-11; the message names the missing piece |
 | "Cross-site request blocked" | `Origin` differs from `APP_ORIGIN` (for example opening the app on another host name) | Use the exact `APP_ORIGIN` address |
 | "This ticket changed while you were working on it" | Someone else updated it | The latest version reloads; redo your change |
 | "Too many requests" | Rate limit (tickets per hour, replies, exports, sign-in attempts) | Wait; adjust *Maximum tickets per person per hour* in Settings if genuinely needed |
@@ -26,7 +31,8 @@
 | "Per 100 employees: Unavailable" | Headcount not entered, or a filtered / location-scoped view | Admin → Payroll cycles; view company-wide as an admin |
 | Help page empty for employees | No articles are published yet | P&C approves drafts; an admin publishes |
 | Slot already taken / already booked | Database prevents double booking | Choose another slot or reschedule the existing booking |
-| Error 1102 / CPU limit on import or export | Free-plan CPU limit on a very large request | Import in files of ~300 rows; export with filters (COST_AND_USAGE.md) |
+| Error 1102 / CPU limit on import or export | Free-plan CPU limit on a very large request | Imports and downloads are already split into parts of 500 rows; if it still happens, use filters (month, location) and tell IT (COST_AND_USAGE.md) |
+| Roster import stopped part-way | A network or server error on one part | The message says which parts were imported; run the import again - people already imported are simply updated |
 
 ## Local development
 

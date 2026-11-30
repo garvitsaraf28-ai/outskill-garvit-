@@ -243,6 +243,28 @@ export const settingsSchema = z.object({
     sessionDays: z.number().int().min(0).max(30), closureDays: z.number().int().min(0).max(30), reportingDays: z.number().int().min(0).max(30),
   }).optional(),
   departments: z.array(z.object({ id: z.number().int().positive().optional(), name: required(80, 'Department'), isActive: z.boolean() })).max(100).optional(),
+  privacyContact: text(300).optional(),
+  retentionConfirmed: z.boolean().optional(),
+  slaReviewed: z.boolean().optional(),
+  kbReviewed: z.boolean().optional(),
+});
+
+export const approvalSchema = z.object({
+  name: required(120, 'Approver name'),
+  role: required(120, 'Approver role'),
+  date: isoDay,
+  reference: text(300).optional().default(''),
+});
+
+export const bulkAddSchema = z.object({
+  entries: z.array(z.object({ email: z.string().trim().toLowerCase().max(254), name: text(120).optional().default('') })).min(1).max(500),
+});
+
+// dryRun only counts; a real run must carry confirm: 'REVOKE'.
+export const revokeMissingSchema = z.object({
+  emails: z.array(z.string().trim().toLowerCase().max(254)).min(1).max(10000),
+  confirm: z.literal('REVOKE').optional(),
+  dryRun: z.boolean().default(false),
 });
 
 export const kbArticleSchema = z.object({

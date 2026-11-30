@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import {
   BLOCKED_BY_OPEN_ADJUSTMENT, OPEN_PAYMENT_STATUSES, OPEN_STATUSES, PAYMENT_STATUS_LABELS, PRIORITIES, STAFF_TRANSITIONS, STATUS_LABELS, STATUSES, type Status,
 } from '../../shared/constants';
-import { toCsv } from '../../shared/csv';
+import { toCsv, toCsvRows } from '../../shared/csv';
 import { addDays, formatDate, formatDateTime, isoDate, isoDateIST, monthLabel, parseIsoDate, istTime } from '../../shared/dates';
 import { formatCampaignCode, isUuid } from '../../shared/ids';
 import {
@@ -316,12 +316,22 @@ desk.post('/tickets/bulk', async (c) => {
 desk.get('/export.csv', async (c) => {
   const u = c.get('user');
   if (!u.isHr && !u.isAdmin && !u.isFinance) throw forbidden();
-  await enforceRate(c.env.DB, `export:${u.id}`, 20, 3600_000);
+  await enforceRate(c.env.DB, `export:${u.id}`, 120, 3600_000);
   const q = c.req.query();
   const { where, params, order } = buildTicketQuery(u, q);
-  const { results } = await c.env.DB.prepare(`SELECT t.*, a.payment_status, a.approved_correction_paise, a.discrepancy_paise, r.category AS rc_category, r.confirmed_error
+  // With ?page=N the browser fetches the export in pages of up to 500 rows and joins
+  // them, so a large export never becomes one heavy request. Without it: first 5,000 rows.
+  const paged = q.page !== undefined;
+  const page = intParam(q.page, 1, 1, 10_000);
+  const pageSize = paged ? intParam(q.pageSize, 500, 50, 500) : 5000;
+  const [list, count] = await c.env.DB.batch([
+    c.env.DB.prepare(`SELECT t.*, a.payment_status, a.approved_correction_paise, a.discrepancy_paise, r.category AS rc_category, r.confirmed_error
       FROM tickets t LEFT JOIN financial_adjustments a ON a.ticket_id = t.id LEFT JOIN root_cause_records r ON r.ticket_id = t.id
-      WHERE ${where} ORDER BY ${order} LIMIT 5000`).bind(...params).all<TicketRow & Record<string, unknown>>();
+      WHERE ${where} ORDER BY ${order}, t.id LIMIT ? OFFSET ?`).bind(...params, pageSize, (page - 1) * pageSize),
+    c.env.DB.prepare(`SELECT COUNT(*) AS n FROM tickets t WHERE ${where}`).bind(...params),
+  ]);
+  const results = list.results as (TicketRow & Record<string, unknown>)[];
+  const total = (count.results[0] as { n: number }).n;
   const lk = await loadLookups(c.env.DB, results.map((r) => r.assigned_owner_id ?? ''));
   const settings = await loadSettings(c.env.DB);
   const calFor = await loadCalendars(c.env.DB, settings);
@@ -339,14 +349,26 @@ desk.get('/export.csv', async (c) => {
       t.discrepancy_paise === null || t.discrepancy_paise === undefined ? '' : (Number(t.discrepancy_paise) / 100).toFixed(2),
       t.approved_correction_paise === null || t.approved_correction_paise === undefined ? '' : (Number(t.approved_correction_paise) / 100).toFixed(2)] : []),
   ]);
-  await audit(c.env.DB, u, 'export.tickets', 'ticket', null, { rows: rows.length, filters: q, includesAmounts: money });
-  return new Response(toCsv(headers, rows), {
+  await audit(c.env.DB, u, 'export.tickets', 'ticket', null, { rows: rows.length, page, total, filters: q, includesAmounts: money });
+  return new Response(page === 1 ? toCsv(headers, rows) : toCsvRows(rows), {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="payroll-panchayat-tickets-${isoDateIST(now())}.csv"`,
       'Cache-Control': 'no-store',
+      'X-Total-Count': String(total),
     },
   });
+});
+
+/** Printable case record for documentation: everything except internal notes. Audited. */
+desk.get('/tickets/:id/record', async (c) => {
+  const u = c.get('user');
+  const t = await loadStaffTicket(c.env.DB, u, tid(c.req.param('id')));
+  const view = await staffView(c.env, u, t);
+  const timeline = (view.timeline as { type: string; visibility?: string }[]);
+  const internal = timeline.filter((i) => i.type === 'comment' && i.visibility === 'internal').length;
+  await audit(c.env.DB, u, 'ticket.record_view', 'ticket', t.id, {});
+  return c.json({ ...view, timeline: timeline.filter((i) => !(i.type === 'comment' && i.visibility === 'internal')), internalNotesExcluded: internal, generatedAt: now(), generatedBy: u.name });
 });
 
 desk.get('/assignees', async (c) => {

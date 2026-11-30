@@ -33,7 +33,9 @@ Cloudflare without invoking the Worker, and the Worker handles only API calls.
 | `src/shared/csv.ts` | Formula-safe CSV writer and RFC 4180 parser |
 | `src/shared/schemas.ts` | Zod schemas for every request (used by forms and server) |
 | `src/shared/metrics.ts` | Metric definitions shown in analytics and reports |
-| `src/worker/auth.ts` | OIDC flow, sessions, CSRF, role middleware |
+| `src/shared/people-list.ts`, `roster-split.ts` | Pasted access-list parsing; splitting a roster CSV of any size into 500-row parts with whole-file duplicate checks |
+| `src/worker/auth.ts` | OIDC flow, sessions, CSRF, role middleware, go-live check on every request |
+| `src/worker/portal.ts` | Go-live gate (set-up / open / paused), recorded approvals, the go-live checklist |
 | `src/worker/tickets.ts` | Access rules, ticket creation, lifecycle actions, employee and staff views |
 | `src/worker/routes/*.ts` | HTTP routes (employee, desk, admin, insights) |
 | `src/worker/cron.ts` | Scheduled maintenance |

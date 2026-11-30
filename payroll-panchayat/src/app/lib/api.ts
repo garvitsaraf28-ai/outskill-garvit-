@@ -38,6 +38,8 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   const text = await r.text();
   let data: any = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON */ }
+  // The portal was closed to employees while this page was open: show the closed screen.
+  if (r.status === 403 && data?.error?.code === 'portal_closed' && window.location.pathname !== '/') window.location.assign('/');
   if (!r.ok) throw new ApiError(r.status, data?.error?.code ?? 'error', data?.error?.message ?? 'Something went wrong. Please try again.', data?.error);
   return data as T;
 }

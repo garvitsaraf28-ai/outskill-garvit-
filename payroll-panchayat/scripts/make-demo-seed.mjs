@@ -470,5 +470,14 @@ insert('notifications', { user_id: asha.id, kind: 'appointment_booked', ticket_i
 for (const t of tickets.slice(-25)) insert('audit_logs', { actor_id: t.emp.id, actor_email: t.emp.email, action: 'ticket.create', entity_type: 'ticket', entity_id: t.id, details: JSON.stringify({ code: t.code, priority: t.priority }), created_at: t.created });
 insert('audit_logs', { actor_id: anita.id, actor_email: anita.email, action: 'roster.import', entity_type: 'user', entity_id: null, details: JSON.stringify({ rows: users.length, created: users.length, updated: 0, revoked: 0 }), created_at: created0 });
 
+// ------------------------------------------------------------------ go-live (SYNTHETIC)
+// The demo portal is shown as open. These "approvals" are labelled as demo data and
+// are not real approvals; a real deployment starts in set-up mode.
+const demoApproval = (role) => ({ name: 'Synthetic demo approver', role, date: isoDate(NOW - 7 * DAY), reference: 'DEMO ONLY - not a real approval', recordedBy: anita.email, recordedAt: NOW - 7 * DAY });
+const setting = (key, value) => out.push(`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (${q(key)}, ${q(JSON.stringify(value))}, ${NOW});`);
+setting('goLive', { status: 'live', liveSince: NOW - 7 * DAY, changedAt: NOW - 7 * DAY, pausedReason: '', itSecurity: demoApproval('IT security (demo)'), privacy: demoApproval('Privacy (demo)') });
+setting('privacyContact', 'People & Culture desk (demo contact)');
+for (const k of ['slaReviewed', 'retentionConfirmed', 'kbReviewed']) setting(k, true);
+
 process.stdout.write(out.join('\n') + '\n');
 process.stderr.write(`Synthetic demo data: ${users.length} people, ${tickets.length} tickets, ${sessionId} sessions, payroll months ${MONTHS[0]}..${MONTHS[5]}.\n`);

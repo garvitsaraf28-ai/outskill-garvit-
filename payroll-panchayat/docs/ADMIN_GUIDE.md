@@ -7,9 +7,48 @@
 | Employee (everyone) | Their own tickets only | Raise, reply, accept, dispute, reopen (within the window), cancel (before a resolution), give feedback, book a slot |
 | HR (People Partner / HR Executive) | Tickets for the locations in their scope, plus tickets assigned to them | Everything on the desk: workflow, internal notes, assignment, priority, SLA pause, corrections, root cause, duplicates, bulk actions, campaigns sessions, appointments, help-article drafts, former-employee access |
 | Finance / Payroll administrator | Tickets that involve Finance, plus tickets assigned to them | Finance validation, corrections (amounts, dates, payment status), internal notes, workflow, export with amounts, headcount per payroll |
-| CHRO / admin | Everything | All of the above plus people and roles, roster import, settings, categories, SLAs, holidays, routing, publishing help articles, audit log, data retention |
+| CHRO / admin | Everything | All of the above plus the go-live checklist and pause switch, the access list and roles, roster import, records and downloads, settings, categories, SLAs, holidays, routing, publishing help articles, audit log, data retention |
 
 Nobody sees their own payroll ticket on the desk - another person must handle it.
+
+## Go-live checklist and the pause switch (Admin → Go-live checklist)
+
+A new installation is in **set-up mode**: only HR, Finance and admins can sign in;
+employees are told the portal is not open yet, and the server refuses their requests.
+Use test content only while in set-up mode.
+
+The checklist shows what is done and what is still required (company domain, access
+list, roles, People & Culture confirmations, privacy contact, IT/security approval,
+privacy approval, and the deployment items IT handles). To open:
+
+1. Tick the People & Culture confirmations only after each review has actually happened.
+2. Add the privacy contact shown on the public `/privacy` page.
+3. Record the IT/security and the privacy approvals: approver name, role, date and a reference to the written approval (email subject, ticket or document). Keep the written approval in People & Culture's records.
+4. **Open to employees** and type `OPEN`. The server checks everything again.
+
+**Pause the portal** (with a reason) signs every employee out at once and shows them a
+"paused" message; staff keep working and nothing is deleted. Reopen from the same page.
+Every change here is in the audit log. Approvals cannot be removed while the portal is open.
+
+## The access list (Admin → Access list & roles)
+
+Only email addresses on this list can sign in - a company Google account alone is not
+enough. The page shows how many people have access.
+
+- **Add people by email:** paste a list - plain emails, `Name <email>`, `email, Name` or two columns copied from a spreadsheet. Only company-domain addresses are accepted; the result lists anything refused and why. People whose access was removed get it back; people already on the list are left as they are. If no name is given it is taken from the email and replaced by the Google account name at first sign-in.
+- **Add one person** lets you enter the employee ID, location, department, designation and roles at the same time.
+- **Remove access:** open the person → *Remove access* → *Confirm*. They are signed out everywhere at once; their tickets are kept. *Restore access* undoes it.
+- Roles (HR with locations, Finance, Admin) are given by opening the person. At least one admin must always remain; keep two.
+
+## Records & data (Admin → Records & data)
+
+Shows where everything is saved (one database in the company's Cloudflare account), live
+counts of each kind of record, and the documentation tools: the printable **case
+record** of a ticket (ticket → *Case record*), the **ticket register** (one row per ticket,
+every detail) and the **message log** (every message the employee could see). Internal
+notes are never included. Downloads are built 500 rows at a time, ask you to confirm how
+you will store the file, and are recorded in the audit log. See
+[DATA_AND_RECORDS.md](DATA_AND_RECORDS.md).
 
 ## The monthly rhythm
 
@@ -72,7 +111,7 @@ results by stage. **Bulk actions** (HR/admin): acknowledge, move to Under Review
 resolved tickets, assign or unassign - each ticket is checked again and the result tells
 you which ones could not change and why.
 
-**Export CSV** downloads the filtered list. It never contains descriptions or comments;
+**Export CSV** downloads the filtered list (fetched 500 rows at a time, so large exports work). It never contains descriptions or comments;
 amounts are included only for Finance and admins; spreadsheet formulas are neutralised;
 every export is audited. Store exports only in approved locations and delete them when
 done.
@@ -107,13 +146,14 @@ approved. Editing a published article requires an admin.
 
 ## People, roster and former employees
 
-- **Roster import** keeps the employee list current (only roster members can sign in). Always run the dry run first. *Revoke access for people not in this file* is for complete rosters only; admins are never revoked.
+- **Roster import** keeps the access list current in bulk. Files of any size (up to 10,000 people) are checked and sent in parts of 500 rows automatically; duplicate emails and employee IDs are found across the whole file. Always run the dry run first - nothing is imported unless the whole file is clean. *Remove access for people not in this file* is for complete rosters only; the dry run shows how many would lose access, and admins are never removed. If an import stops part-way, it is safe to run it again.
 - Marking someone *Exited* ends their employee access. To let them follow a Full & Final query, use **Former employees → Grant access** with their exact personal Google email and an expiry (up to 180 days). They will see and raise Full & Final tickets only.
 - Changing someone's roles or access signs them out immediately.
 
 ## Audit and retention
 
-Admin → Audit log lists sign-ins, ticket changes, exports, role changes, settings changes
-and maintenance runs (no payroll descriptions are written to the audit log). Admin → Data
+Admin → Audit log lists sign-ins, ticket changes, case-record views, exports and record
+downloads, access-list and role changes, settings changes, approvals, go-live changes and
+maintenance runs (no payroll descriptions are written to the audit log). Admin → Data
 retention shows closed tickets older than the retention period; deleting them is
 permanent - take a backup first.

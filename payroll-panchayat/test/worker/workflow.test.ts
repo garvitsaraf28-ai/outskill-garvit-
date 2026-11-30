@@ -326,7 +326,7 @@ describe('administration', () => {
       'email,name,employee_id,location,department,designation,employment_status',
       'new.one@example.com,New One,NEW0001,BLR,Technology,Engineer,active',
       'new.two@example.com,New Two,NEW0002,Hyderabad,New Team,Analyst,active',
-      'outsider@gmail.com,Out Sider,NEW0003,BLR,Sales,Exec,active',
+      'outsider@personal.example,Out Sider,NEW0003,BLR,Sales,Exec,active',
       'new.one@example.com,Dup Row,NEW0004,BLR,Sales,Exec,active',
     ].join('\n');
     const dry = await admin.post('/api/admin/roster/import', { csv, dryRun: true });

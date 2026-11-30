@@ -31,6 +31,8 @@ export interface Profile {
 }
 
 export interface AuthUser {
+  /** Go-live state of the portal (setup / live / paused). Non-staff can only use a live portal. */
+  portal: 'setup' | 'live' | 'paused';
   id: string;
   email: string;
   name: string;

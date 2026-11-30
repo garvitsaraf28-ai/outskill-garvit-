@@ -5,11 +5,12 @@ import {
 } from 'lucide-react';
 import { Dialog as RDialog, DropdownMenu } from 'radix-ui';
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { APP_NAME, APP_TAGLINE, ROLE_LABELS } from '@shared/constants';
 import { get, post } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
+import { Signature } from './Signature';
 
 interface NavItem { to: string; label: string; icon: ReactNode; end?: boolean }
 
@@ -126,6 +127,35 @@ function NotificationBell() {
   );
 }
 
+/** Staff see a clear banner whenever employees cannot use the portal. */
+function PortalBanner() {
+  const { portal, user } = useSession();
+  if (portal === 'live' || !user.isStaff) return null;
+  const setup = portal === 'setup';
+  return (
+    <div role="status" className={cn('no-print mb-6 flex flex-col gap-1 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:gap-3',
+      setup ? 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100' : 'border-red-300 bg-red-50 text-red-950 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100')}>
+      <p className="flex-1">
+        <strong className="font-semibold">{setup ? 'Set-up mode: employees cannot sign in yet.' : 'Paused: employees cannot sign in.'}</strong>{' '}
+        {setup ? 'Use test content only - no real employee payroll data until IT/security and privacy approval is recorded.' : 'Staff can keep working on existing tickets.'}
+      </p>
+      {user.isAdmin && <Link to="/admin/go-live" className="shrink-0 font-medium underline underline-offset-2">Go-live checklist</Link>}
+    </div>
+  );
+}
+
+function SidebarFooter() {
+  return (
+    <div className="border-t border-line px-5 py-3">
+      <p className="text-[11px] leading-relaxed text-muted">Confidential. Visible only to you and authorised People &amp; Culture and Finance staff.</p>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <a href="/privacy" className="text-[11px] text-muted underline underline-offset-2 hover:text-fg">Privacy</a>
+        <Signature />
+      </div>
+    </div>
+  );
+}
+
 function UserMenu() {
   const { user } = useSession();
   const role = user.kind === 'former' ? ROLE_LABELS.former : user.isAdmin ? ROLE_LABELS.admin : user.isHr ? ROLE_LABELS.hr : user.isFinance ? ROLE_LABELS.finance : ROLE_LABELS.employee;
@@ -170,9 +200,9 @@ export function AppShell() {
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-surface lg:flex">
         <div className="border-b border-line px-4 py-4"><Brand /></div>
         <div className="flex-1 overflow-y-auto px-3 py-5"><NavList /></div>
-        <p className="border-t border-line px-5 py-3 text-[11px] leading-relaxed text-muted">Confidential. Visible only to you and authorised People &amp; Culture and Finance staff.</p>
+        <SidebarFooter />
       </aside>
-      <div className="lg:pl-64">
+      <div className="app-content lg:pl-64">
         <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-surface/90 px-3 backdrop-blur sm:px-5">
           <RDialog.Root open={open} onOpenChange={setOpen}>
             <RDialog.Trigger className="grid size-9 place-items-center rounded-lg hover:bg-surface-2 lg:hidden" aria-label="Open menu"><Menu className="size-5" /></RDialog.Trigger>
@@ -183,6 +213,7 @@ export function AppShell() {
                 <RDialog.Description className="sr-only">Navigation</RDialog.Description>
                 <div className="flex items-center justify-between border-b border-line px-4 py-3"><Brand /><RDialog.Close className="rounded-md p-1.5 hover:bg-surface-2" aria-label="Close menu"><X className="size-5" /></RDialog.Close></div>
                 <div className="flex-1 overflow-y-auto px-3 py-4"><NavList onNavigate={() => setOpen(false)} /></div>
+                <SidebarFooter />
               </RDialog.Content>
             </RDialog.Portal>
           </RDialog.Root>
@@ -194,6 +225,7 @@ export function AppShell() {
           </div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8">
+          <PortalBanner />
           <Outlet />
         </main>
       </div>

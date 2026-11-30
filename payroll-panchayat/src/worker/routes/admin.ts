@@ -5,17 +5,19 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { ROLES, type Role } from '../../shared/constants';
-import { parseCsv } from '../../shared/csv';
-import { isPayrollMonth, payrollCycle } from '../../shared/dates';
+import { parseCsv, toCsv, toCsvRows } from '../../shared/csv';
+import { formatDateTime, isoDateIST, isPayrollMonth, monthLabel, payrollCycle } from '../../shared/dates';
 import { isUuid } from '../../shared/ids';
 import {
-  categorySchema, escalationRuleSchema, formerAccessSchema, holidaySchema, kbArticleSchema, payrollCycleSchema, rosterImportSchema,
+  approvalSchema, bulkAddSchema, revokeMissingSchema, categorySchema, escalationRuleSchema, formerAccessSchema, holidaySchema, kbArticleSchema, payrollCycleSchema, rosterImportSchema,
   routingRuleSchema, settingsSchema, slaPolicySchema, subcategorySchema, userCreateSchema, userPatchSchema,
 } from '../../shared/schemas';
-import { requireAdmin, requireRole } from '../auth';
+import { nameFromEmail, requireAdmin, requireRole } from '../auth';
 import { allowedDomains, loadSettings, type Settings } from '../config';
-import { bad, conflict, forbidden, intParam, notFound, now, parseBody, unprocessable, uuid, type AppEnv, type AuthUser } from '../lib';
-import { audit } from '../notify';
+import { bad, conflict, enforceRate, forbidden, intParam, notFound, now, parseBody, unprocessable, uuid, yes, type AppEnv, type AuthUser } from '../lib';
+import { audit, sendTestEmail, slackTest } from '../notify';
+import { goLiveChecklist, loadGoLive, saveGoLiveStmt, type GoLive } from '../portal';
+import { loadLookups } from '../tickets';
 
 export const admin = new Hono<AppEnv>();
 const hrOrAdmin = requireRole('hr', 'admin');
@@ -154,21 +156,32 @@ admin.post('/roster/import', requireAdmin, async (c) => {
   if (!domains.length) throw unprocessable('Set the allowed Google Workspace domain(s) before importing a roster.', 'no_domains');
   const table = parseCsv(v.csv).filter((r) => r.some((x) => x.trim()));
   if (table.length < 2) throw bad('The file has no data rows.');
-  if (table.length > 2501) throw bad('Import at most 2,500 people at a time.');
+  // The app sends big files in parts of 500 rows automatically; this guards direct calls.
+  if (table.length > 2501) throw bad('Import at most 2,500 people per request.');
   const header = table[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, '_'));
   const col = (name: string) => header.indexOf(name);
   for (const req of ['email', 'name']) if (col(req) < 0) throw bad(`Missing column "${req}". Expected: ${ROSTER_COLUMNS.join(', ')}.`);
+  const cell = (r: string[], name: string) => (col(name) >= 0 ? (r[col(name)] ?? '').trim() : '');
+  const fileEmails = [...new Set(table.slice(1).map((r) => cell(r, 'email').toLowerCase()).filter(Boolean))];
+  const fileCodes = [...new Set(table.slice(1).map((r) => cell(r, 'employee_id')).filter(Boolean))];
 
-  const [locs, users] = await db.batch([
+  // Only the people named in this file (or part of a file) are read, so each request
+  // stays small however large the organisation is.
+  const [locs, users, codes, depts] = await db.batch([
     db.prepare('SELECT id, code, name FROM locations'),
     db.prepare(`SELECT u.id, u.email, u.name, u.status, p.employee_code, p.location_id, d.name AS dept, p.designation, p.employment_status, p.exit_date
-                FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id LEFT JOIN departments d ON d.id = p.department_id`),
+                FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id LEFT JOIN departments d ON d.id = p.department_id
+                WHERE u.email IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(fileEmails)),
+    // employee_code is COLLATE NOCASE, so this match ignores case (and uses its index).
+    db.prepare('SELECT p.employee_code, u.email FROM employee_profiles p JOIN users u ON u.id = p.user_id WHERE p.employee_code IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(fileCodes)),
+    db.prepare('SELECT name FROM departments'),
   ]);
   const locBy = new Map<string, number>();
   for (const l of locs.results as { id: number; code: string; name: string }[]) { locBy.set(l.code.toLowerCase(), l.id); locBy.set(l.name.toLowerCase(), l.id); }
   type Existing = { id: string; email: string; name: string; status: string; employee_code: string | null; location_id: number | null; dept: string | null; designation: string | null; employment_status: string | null; exit_date: string | null };
   const byEmail = new Map((users.results as Existing[]).map((u) => [u.email.toLowerCase(), u]));
-  const codeOwner = new Map((users.results as Existing[]).filter((u) => u.employee_code).map((u) => [u.employee_code!.toLowerCase(), u.email.toLowerCase()]));
+  const codeOwner = new Map((codes.results as { employee_code: string; email: string }[]).map((r) => [r.employee_code.toLowerCase(), r.email.toLowerCase()]));
 
   const errors: { line: number; message: string }[] = [];
   const good: RosterRow[] = [];
@@ -176,7 +189,7 @@ admin.post('/roster/import', requireAdmin, async (c) => {
   const seenCode = new Map<string, number>();
   for (let i = 1; i < table.length; i++) {
     const r = table[i];
-    const get = (name: string) => (col(name) >= 0 ? (r[col(name)] ?? '').trim() : '');
+    const get = (name: string) => cell(r, name);
     const line = i + 1;
     const email = get('email').toLowerCase();
     const fail = (message: string) => errors.push({ line, message });
@@ -213,18 +226,17 @@ admin.post('/roster/import', requireAdmin, async (c) => {
     return e && (e.name !== g.name || (e.employee_code ?? null) !== g.code || (e.location_id ?? null) !== g.loc || (e.dept ?? null)?.toLowerCase() !== g.dept?.toLowerCase()
       || (e.designation ?? '') !== g.designation || (e.employment_status ?? 'active') !== g.status || (e.exit_date ?? null) !== g.exitDate);
   });
-  const knownDepts = new Set((users.results as Existing[]).map((u) => u.dept?.toLowerCase()).filter(Boolean));
-  const allDepts = (await db.prepare('SELECT name FROM departments').all<{ name: string }>()).results.map((d) => d.name.toLowerCase());
-  for (const d of allDepts) knownDepts.add(d);
+  const knownDepts = new Set((depts.results as { name: string }[]).map((d) => d.name.toLowerCase()));
   const newDepts = [...new Set(good.map((g) => g.dept).filter((d): d is string => !!d && !knownDepts.has(d.toLowerCase())))];
-  const fileEmails = new Set(good.map((g) => g.email));
-  const adminIds = new Set((await db.prepare("SELECT user_id FROM user_roles WHERE role_key = 'admin'").all<{ user_id: string }>()).results.map((r) => r.user_id));
-  const toRevoke = v.revokeMissing && errors.length === 0
-    ? (users.results as Existing[]).filter((u) => u.status === 'active' && !fileEmails.has(u.email.toLowerCase()) && !adminIds.has(u.id))
-    : [];
+  // "Revoke people not in this file" is worked out in SQL (never by loading everyone).
+  const keep = JSON.stringify([...new Set(good.map((g) => g.email))]);
+  const revokeWhere = `status = 'active' AND email NOT IN (SELECT value FROM json_each(?)) AND id NOT IN (SELECT user_id FROM user_roles WHERE role_key = 'admin')`;
+  const revokeCount = v.revokeMissing && errors.length === 0
+    ? (await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${revokeWhere}`).bind(keep).first<{ n: number }>())?.n ?? 0
+    : 0;
   const summary = {
     rows: table.length - 1, valid: good.length, errors, create: created.length, update: changed.length, unchanged: good.length - created.length - changed.length,
-    newDepartments: newDepts, revoke: toRevoke.length, revokeSkippedBecauseOfErrors: v.revokeMissing && errors.length > 0,
+    newDepartments: newDepts, revoke: revokeCount, revokeSkippedBecauseOfErrors: v.revokeMissing && errors.length > 0,
     preview: [...created.slice(0, 10).map((g) => ({ line: g.line, action: 'create', email: g.email })), ...changed.slice(0, 10).map((g) => ({ line: g.line, action: 'update', email: g.email }))],
   };
   if (v.dryRun) return c.json({ dryRun: true, ...summary });
@@ -243,17 +255,17 @@ admin.post('/roster/import', requireAdmin, async (c) => {
           FROM json_each(?) j JOIN users u ON u.email = json_extract(j.value, '$.email') LEFT JOIN departments d ON d.name = json_extract(j.value, '$.dept') WHERE true
         ON CONFLICT(user_id) DO UPDATE SET employee_code = excluded.employee_code, location_id = excluded.location_id, department_id = excluded.department_id,
           designation = excluded.designation, employment_status = excluded.employment_status, exit_date = excluded.exit_date, updated_at = excluded.updated_at`).bind(at, payload),
-    // Exited employees lose employee-portal sessions at once (admins keep access).
-    db.prepare(`DELETE FROM sessions WHERE kind = 'employee' AND user_id IN (SELECT user_id FROM employee_profiles WHERE employment_status = 'exited')
-        AND user_id NOT IN (SELECT user_id FROM user_roles WHERE role_key = 'admin')`),
+    // Exited employees in this file lose employee-portal sessions at once (admins keep access).
+    db.prepare(`DELETE FROM sessions WHERE kind = 'employee' AND user_id IN (SELECT u.id FROM users u JOIN employee_profiles p ON p.user_id = u.id
+          WHERE p.employment_status = 'exited' AND u.email IN (SELECT value FROM json_each(?)))
+        AND user_id NOT IN (SELECT user_id FROM user_roles WHERE role_key = 'admin')`).bind(keep),
   ];
-  if (toRevoke.length) {
-    const ids = JSON.stringify(toRevoke.map((u) => u.id));
-    stmts.push(db.prepare("UPDATE users SET status = 'revoked', updated_at = ? WHERE id IN (SELECT value FROM json_each(?))").bind(at, ids));
-    stmts.push(db.prepare('DELETE FROM sessions WHERE user_id IN (SELECT value FROM json_each(?))').bind(ids));
+  if (revokeCount) {
+    stmts.push(db.prepare(`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE ${revokeWhere})`).bind(keep));
+    stmts.push(db.prepare(`UPDATE users SET status = 'revoked', updated_at = ? WHERE ${revokeWhere}`).bind(at, keep));
   }
   await db.batch(stmts);
-  await audit(db, actor, 'roster.import', 'user', null, { rows: good.length, created: created.length, updated: changed.length, revoked: toRevoke.length, newDepartments: newDepts.length });
+  await audit(db, actor, 'roster.import', 'user', null, { rows: good.length, created: created.length, updated: changed.length, revoked: revokeCount, newDepartments: newDepts.length });
   return c.json({ dryRun: false, ...summary });
 });
 
@@ -577,4 +589,238 @@ admin.post('/retention/purge', requireAdmin, async (c) => {
   ]);
   await audit(db, c.get('user'), 'retention.purge', 'ticket', null, { eligible: count, batchLimit: 500, retentionMonths: s.retentionMonths });
   return c.json({ ok: true, purged: Math.min(count, 500), remaining: Math.max(0, count - 500) });
+});
+
+// ------------------------------------------------------------------ go-live gate
+
+admin.get('/go-live', requireAdmin, async (c) => {
+  const db = c.env.DB;
+  const [settings, g] = await Promise.all([loadSettings(db), loadGoLive(db)]);
+  const items = await goLiveChecklist(c.env, settings, g);
+  return c.json({ status: g.status, liveSince: g.liveSince, changedAt: g.changedAt, pausedReason: g.pausedReason, itSecurity: g.itSecurity, privacy: g.privacy, items, ready: items.every((i) => !i.blocking || i.done) });
+});
+
+admin.put('/go-live/approvals/:kind', requireAdmin, async (c) => {
+  const u = c.get('user');
+  const kind = c.req.param('kind');
+  if (kind !== 'it-security' && kind !== 'privacy') throw notFound();
+  const v = await parseBody(c, approvalSchema);
+  if (v.date > isoDateIST(now())) throw bad('The approval date cannot be in the future.');
+  const db = c.env.DB;
+  const g = await loadGoLive(db);
+  const at = now();
+  const record = { name: v.name, role: v.role, date: v.date, reference: v.reference, recordedBy: u.email, recordedAt: at };
+  const next: GoLive = { ...g, ...(kind === 'it-security' ? { itSecurity: record } : { privacy: record }) };
+  await saveGoLiveStmt(db, next, u.id, at).run();
+  await audit(db, u, `go_live.approval_${kind === 'it-security' ? 'it_security' : 'privacy'}`, 'settings', 'goLive', { approver: v.name, role: v.role, date: v.date, reference: v.reference });
+  return c.json({ ok: true });
+});
+
+admin.delete('/go-live/approvals/:kind', requireAdmin, async (c) => {
+  const u = c.get('user');
+  const kind = c.req.param('kind');
+  if (kind !== 'it-security' && kind !== 'privacy') throw notFound();
+  const db = c.env.DB;
+  const g = await loadGoLive(db);
+  if (g.status === 'live') throw unprocessable('Pause the portal before removing an approval.');
+  const at = now();
+  await saveGoLiveStmt(db, { ...g, ...(kind === 'it-security' ? { itSecurity: null } : { privacy: null }) }, u.id, at).run();
+  await audit(db, u, `go_live.approval_removed`, 'settings', 'goLive', { kind });
+  return c.json({ ok: true });
+});
+
+admin.post('/go-live/open', requireAdmin, async (c) => {
+  const u = c.get('user');
+  const body = (await c.req.json().catch(() => ({}))) as { confirm?: string };
+  if (body.confirm !== 'OPEN') throw bad('Type OPEN to confirm.');
+  const db = c.env.DB;
+  const [settings, g] = await Promise.all([loadSettings(db), loadGoLive(db)]);
+  const missing = (await goLiveChecklist(c.env, settings, g)).filter((i) => i.blocking && !i.done);
+  if (missing.length) throw unprocessable(`Complete the checklist first: ${missing.map((m) => m.label).join('; ')}.`, 'checklist_incomplete');
+  const at = now();
+  await saveGoLiveStmt(db, { ...g, status: 'live', liveSince: g.liveSince ?? at, changedAt: at, pausedReason: '' }, u.id, at).run();
+  await audit(db, u, 'go_live.open', 'settings', 'goLive', { itSecurity: g.itSecurity?.reference ?? '', privacy: g.privacy?.reference ?? '' });
+  return c.json({ ok: true });
+});
+
+admin.post('/go-live/pause', requireAdmin, async (c) => {
+  const u = c.get('user');
+  const body = (await c.req.json().catch(() => ({}))) as { reason?: string };
+  const reason = String(body.reason ?? '').trim().slice(0, 300);
+  if (!reason) throw bad('Give a reason for pausing.');
+  const db = c.env.DB;
+  const g = await loadGoLive(db);
+  const at = now();
+  // Employees lose access at once: their sessions end; staff keep working.
+  await db.batch([
+    saveGoLiveStmt(db, { ...g, status: 'paused', changedAt: at, pausedReason: reason }, u.id, at),
+    db.prepare(`DELETE FROM sessions WHERE kind = 'former' OR user_id NOT IN (SELECT user_id FROM user_roles WHERE role_key IN ('hr','finance','admin'))`),
+  ]);
+  await audit(db, u, 'go_live.pause', 'settings', 'goLive', { reason });
+  return c.json({ ok: true });
+});
+
+// ------------------------------------------------------------------ access list: add many people by email
+
+admin.post('/users/bulk-add', requireAdmin, async (c) => {
+  const actor = c.get('user');
+  const v = await parseBody(c, bulkAddSchema);
+  const db = c.env.DB;
+  const domains = allowedDomains(c.env, await loadSettings(db));
+  if (!domains.length) throw unprocessable('Set the company email domain first (Admin > Settings).', 'no_domains');
+  const emails = [...new Set(v.entries.map((e) => e.email))];
+  const { results: existing } = await db.prepare('SELECT id, email, status FROM users WHERE email IN (SELECT value FROM json_each(?))').bind(JSON.stringify(emails))
+    .all<{ id: string; email: string; status: string }>();
+  const byEmail = new Map(existing.map((e) => [e.email.toLowerCase(), e]));
+  const errors: { email: string; message: string }[] = [];
+  const create: { id: string; email: string; name: string }[] = [];
+  const reactivate: string[] = [];
+  let alreadyActive = 0;
+  const seen = new Set<string>();
+  for (const e of v.entries) {
+    if (seen.has(e.email)) continue;
+    seen.add(e.email);
+    if (!z.string().email().safeParse(e.email).success) { errors.push({ email: e.email, message: 'Not a valid email address' }); continue; }
+    if (!domains.includes(e.email.split('@')[1])) { errors.push({ email: e.email, message: `Not on an allowed company domain (${domains.join(', ')})` }); continue; }
+    const ex = byEmail.get(e.email);
+    if (ex) { if (ex.status === 'active') alreadyActive++; else reactivate.push(ex.id); continue; }
+    create.push({ id: uuid(), email: e.email, name: e.name.trim() || nameFromEmail(e.email) });
+  }
+  const at = now();
+  const stmts: D1PreparedStatement[] = [];
+  if (create.length) {
+    const payload = JSON.stringify(create);
+    stmts.push(db.prepare(`INSERT INTO users (id, email, name, status, created_at, updated_at)
+        SELECT json_extract(value, '$.id'), json_extract(value, '$.email'), json_extract(value, '$.name'), 'active', ?, ? FROM json_each(?)`).bind(at, at, payload));
+    stmts.push(db.prepare(`INSERT INTO employee_profiles (user_id, updated_at) SELECT json_extract(value, '$.id'), ? FROM json_each(?)`).bind(at, payload));
+  }
+  if (reactivate.length) stmts.push(db.prepare("UPDATE users SET status = 'active', updated_at = ? WHERE id IN (SELECT value FROM json_each(?))").bind(at, JSON.stringify(reactivate)));
+  if (stmts.length) await db.batch(stmts);
+  await audit(db, actor, 'access.bulk_add', 'user', null, { added: create.length, reactivated: reactivate.length, alreadyOnList: alreadyActive, errors: errors.length });
+  return c.json({ added: create.length, reactivated: reactivate.length, alreadyOnList: alreadyActive, errors });
+});
+
+// Roster imports are sent in chunks by the browser; revoking people missing from the
+// complete file is a separate, explicit step with the full list of emails.
+admin.post('/roster/revoke-missing', requireAdmin, async (c) => {
+  const actor = c.get('user');
+  const v = await parseBody(c, revokeMissingSchema);
+  const db = c.env.DB;
+  const at = now();
+  const keep = JSON.stringify([...new Set(v.emails)]);
+  const notAdmin = "id NOT IN (SELECT user_id FROM user_roles WHERE role_key = 'admin')";
+  if (v.dryRun) {
+    const n = await db.prepare(`SELECT COUNT(*) AS n FROM users WHERE status = 'active' AND email NOT IN (SELECT value FROM json_each(?)) AND ${notAdmin}`).bind(keep).first<{ n: number }>();
+    return c.json({ revoked: 0, wouldRevoke: n?.n ?? 0 });
+  }
+  if (v.confirm !== 'REVOKE') throw bad('Type REVOKE to confirm. People not in the list lose access at once.');
+  const res = await db.batch([
+    db.prepare(`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE status = 'active' AND email NOT IN (SELECT value FROM json_each(?)) AND ${notAdmin})`).bind(keep),
+    db.prepare(`UPDATE users SET status = 'revoked', updated_at = ? WHERE status = 'active' AND email NOT IN (SELECT value FROM json_each(?)) AND ${notAdmin}`).bind(at, keep),
+  ]);
+  const revoked = res[1].meta?.changes ?? 0;
+  await audit(db, actor, 'roster.revoke_missing', 'user', null, { listed: v.emails.length, revoked });
+  return c.json({ revoked });
+});
+
+// ------------------------------------------------------------------ notifications: send a test
+
+admin.post('/notifications/test', requireAdmin, async (c) => {
+  const u = c.get('user');
+  const body = (await c.req.json().catch(() => ({}))) as { channel?: string };
+  await enforceRate(c.env.DB, `notify-test:${u.id}`, 10, 3600_000);
+  const result = body.channel === 'slack' ? await slackTest(c.env) : body.channel === 'email' ? await sendTestEmail(c.env, u.email) : null;
+  if (!result) throw bad('Choose email or slack.');
+  await audit(c.env.DB, u, `notifications.test_${body.channel}`, 'settings', null, { ok: result.ok });
+  return c.json(result);
+});
+
+// ------------------------------------------------------------------ records: where everything is kept
+
+admin.get('/records/summary', requireAdmin, async (c) => {
+  const db = c.env.DB;
+  const s = await loadSettings(db);
+  const r = await db.prepare(`SELECT
+      (SELECT COUNT(*) FROM users) AS people, (SELECT COUNT(*) FROM users WHERE status = 'active') AS activePeople,
+      (SELECT COUNT(*) FROM tickets) AS tickets,
+      (SELECT COUNT(*) FROM tickets WHERE status NOT IN ('resolved','closed','duplicate','cancelled')) AS openTickets,
+      (SELECT COUNT(*) FROM ticket_comments WHERE visibility = 'employee') AS messages,
+      (SELECT COUNT(*) FROM ticket_comments WHERE visibility = 'internal') AS internalNotes,
+      (SELECT COUNT(*) FROM ticket_status_history) AS statusChanges,
+      (SELECT COUNT(*) FROM financial_adjustments) AS corrections,
+      (SELECT COUNT(*) FROM root_cause_records) AS rootCauses,
+      (SELECT COUNT(*) FROM employee_feedback) AS feedback,
+      (SELECT COUNT(*) FROM appointment_bookings) AS bookings,
+      (SELECT COUNT(*) FROM audit_logs) AS auditEntries,
+      (SELECT MIN(created_at) FROM tickets) AS oldestTicketAt,
+      (SELECT MIN(created_at) FROM audit_logs) AS oldestAuditAt`).first<Record<string, number | null>>();
+  return c.json({ counts: r, retentionMonths: s.retentionMonths, database: 'payroll_panchayat (Cloudflare D1)' });
+});
+
+const pageArgs = (q: Record<string, string>) => {
+  const page = intParam(q.page, 1, 1, 10_000);
+  const pageSize = intParam(q.pageSize, 500, 50, 500);
+  return { page, pageSize, offset: (page - 1) * pageSize };
+};
+const csvPage = (page: number, headers: string[], rows: unknown[][], name: string, total: number) => new Response(page === 1 ? toCsv(headers, rows) : toCsvRows(rows), {
+  headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store', 'X-Total-Count': String(total) },
+});
+const rs = (p: number | null | undefined) => (p === null || p === undefined ? '' : (Number(p) / 100).toFixed(2));
+
+/** One row per ticket with every detail except internal notes. Admin only; every page is audited. */
+admin.get('/records/register.csv', requireAdmin, async (c) => {
+  const u = c.get('user');
+  const db = c.env.DB;
+  await enforceRate(db, `records:${u.id}`, 200, 3600_000);
+  const { page, pageSize, offset } = pageArgs(c.req.query());
+  const [list, count] = await db.batch([
+    db.prepare(`SELECT t.*, a.payment_status, a.discrepancy_paise, a.approved_correction_paise, a.actual_correction_date, a.committed_date,
+          r.category AS rc_category, r.confirmed_error, r.preventive_action, f.rating, f.comments AS feedback_comments,
+          (SELECT group_concat(body, ' | ') FROM (SELECT body FROM ticket_comments m WHERE m.ticket_id = t.id AND m.visibility = 'employee' AND m.kind = 'resolution' ORDER BY m.created_at)) AS resolution_notes
+        FROM tickets t LEFT JOIN financial_adjustments a ON a.ticket_id = t.id LEFT JOIN root_cause_records r ON r.ticket_id = t.id LEFT JOIN employee_feedback f ON f.ticket_id = t.id
+        ORDER BY t.created_at, t.id LIMIT ? OFFSET ?`).bind(pageSize, offset),
+    db.prepare('SELECT COUNT(*) AS n FROM tickets'),
+  ]);
+  const rows = list.results as Record<string, any>[];
+  const lk = await loadLookups(db, rows.map((r) => r.assigned_owner_id ?? ''));
+  const headers = ['Ticket ID', 'Payroll month', 'Location', 'Department', 'Category', 'Subcategory', 'Employee', 'Employee ID', 'Employee email', 'Designation',
+    'Title', 'Description', 'Expected (Rs)', 'Received (Rs)', 'Salary fully unpaid', 'Reported before', 'Preferred resolution', 'Status', 'Priority', 'Owner',
+    'Submitted', 'Acknowledged', 'Resolution communicated', 'Resolved', 'Closed', 'Resolution note(s)', 'Employee confirmation', 'Times reopened',
+    'Correction status', 'Discrepancy (Rs)', 'Approved correction (Rs)', 'Committed date', 'Correction paid on', 'Root cause', 'Confirmed payroll error', 'Preventive action',
+    'Rating (1-5)', 'Feedback comment'];
+  const out = rows.map((t) => [
+    t.ticket_code, monthLabel(t.payroll_month), lk.locations.get(t.location_id)?.name, t.department_id ? lk.departments.get(t.department_id) : '',
+    lk.categories.get(t.category_id)?.name, lk.subcategories.get(t.subcategory_id)?.name, t.employee_name, t.employee_code, t.employee_email, t.designation,
+    t.title, t.description, rs(t.expected_amount_paise), rs(t.actual_amount_paise), t.salary_unpaid === null ? '' : yes(t.salary_unpaid) ? 'Yes' : 'No', yes(t.previously_reported) ? 'Yes' : 'No',
+    t.preferred_resolution, t.status, t.priority, t.assigned_owner_id ? lk.users.get(t.assigned_owner_id)?.name : '',
+    formatDateTime(t.created_at), formatDateTime(t.acknowledged_at), formatDateTime(t.resolution_communicated_at), formatDateTime(t.resolved_at), formatDateTime(t.closed_at),
+    t.resolution_notes ?? '', t.employee_confirmation ?? '', t.reopened_count,
+    t.payment_status ?? '', rs(t.discrepancy_paise), rs(t.approved_correction_paise), t.committed_date ?? '', t.actual_correction_date ?? '',
+    t.rc_category ?? '', t.confirmed_error === null || t.confirmed_error === undefined ? '' : yes(t.confirmed_error) ? 'Yes' : 'No', t.preventive_action ?? '',
+    t.rating ?? '', t.feedback_comments ?? '',
+  ]);
+  const total = (count.results[0] as { n: number }).n;
+  await audit(db, u, 'records.register_download', 'ticket', null, { page, rows: out.length, total });
+  return csvPage(page, headers, out, `payroll-panchayat-register-${isoDateIST(now())}.csv`, total);
+});
+
+/** Every message the employee could see, in order. Internal notes are never included. */
+admin.get('/records/messages.csv', requireAdmin, async (c) => {
+  const u = c.get('user');
+  const db = c.env.DB;
+  await enforceRate(db, `records:${u.id}`, 200, 3600_000);
+  const { page, pageSize, offset } = pageArgs(c.req.query());
+  const [list, count] = await db.batch([
+    db.prepare(`SELECT t.ticket_code, m.created_at, m.author_role, m.kind, m.body, us.name AS author_name
+        FROM ticket_comments m JOIN tickets t ON t.id = m.ticket_id LEFT JOIN users us ON us.id = m.author_id
+        WHERE m.visibility = 'employee' ORDER BY t.ticket_code, m.created_at, m.id LIMIT ? OFFSET ?`).bind(pageSize, offset),
+    db.prepare("SELECT COUNT(*) AS n FROM ticket_comments WHERE visibility = 'employee'"),
+  ]);
+  const rows = (list.results as { ticket_code: string; created_at: number; author_role: string; kind: string; body: string; author_name: string | null }[]).map((m) => [
+    m.ticket_code, formatDateTime(m.created_at), m.author_role === 'employee' ? 'Employee' : m.author_role === 'finance' ? 'Finance' : 'People & Culture', m.author_name ?? '',
+    m.kind === 'info_request' ? 'Information requested' : m.kind === 'resolution' ? 'Resolution' : m.kind === 'system' ? 'System' : 'Message', m.body,
+  ]);
+  const total = (count.results[0] as { n: number }).n;
+  await audit(db, u, 'records.messages_download', 'ticket', null, { page, rows: rows.length, total });
+  return csvPage(page, ['Ticket ID', 'Date and time', 'From', 'Name', 'Type', 'Message'], rows, `payroll-panchayat-messages-${isoDateIST(now())}.csv`, total);
 });

@@ -72,7 +72,9 @@ export interface TimelineItem {
   from?: string | null; to?: string; toLabel?: string; by?: string; reason?: string; team?: string; data?: Record<string, unknown>;
 }
 
-export function Timeline({ items, staff }: { items: TimelineItem[]; staff?: boolean }) {
+/** `absolute` shows full dates and times (for printed records) instead of "2 h ago". */
+export function Timeline({ items, staff, absolute }: { items: TimelineItem[]; staff?: boolean; absolute?: boolean }) {
+  const when = (at: number) => (absolute ? formatDateTime(at) : timeAgo(at));
   if (!items.length) return <p className="text-sm text-muted">No activity yet.</p>;
   return (
     <ol className="relative flex flex-col gap-4 border-l border-line pl-6">
@@ -89,7 +91,7 @@ export function Timeline({ items, staff }: { items: TimelineItem[]; staff?: bool
                   {internal && <Badge tone="warning"><Lock className="size-3" />Internal note - not visible to the employee</Badge>}
                   {it.kind === 'resolution' && <Badge tone="violet">Resolution</Badge>}
                   {it.kind === 'info_request' && <Badge tone="warning">Information requested</Badge>}
-                  <time className="text-muted" dateTime={new Date(it.at).toISOString()} title={formatDateTime(it.at)}>{timeAgo(it.at)}</time>
+                  <time className="text-muted" dateTime={new Date(it.at).toISOString()} title={formatDateTime(it.at)}>{when(it.at)}</time>
                 </div>
                 <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{it.body}</p>
               </div>
@@ -100,7 +102,7 @@ export function Timeline({ items, staff }: { items: TimelineItem[]; staff?: bool
                 {it.type === 'sla' && <span className="text-muted">SLA {it.kind === 'pause' ? 'paused' : it.kind === 'resume' ? 'resumed' : it.kind === 'priority_override' ? 'priority changed' : it.kind}{it.reason ? `: ${it.reason}` : ''}</span>}
                 {staff && it.by && it.by !== 'System' && <span className="text-xs text-muted">by {it.by}</span>}
                 {staff && it.type === 'status' && it.reason && <span className="text-xs text-muted">· {it.reason}</span>}
-                <time className="text-xs text-muted" dateTime={new Date(it.at).toISOString()} title={formatDateTime(it.at)}>· {timeAgo(it.at)}</time>
+                <time className="text-xs text-muted" dateTime={new Date(it.at).toISOString()} title={formatDateTime(it.at)}>· {when(it.at)}</time>
               </div>
             )}
           </li>

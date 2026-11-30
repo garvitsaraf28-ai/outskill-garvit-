@@ -17,6 +17,17 @@ const AXE = process.argv[3] || path.join(__dirname, '..', 'node_modules', 'axe-c
 fs.mkdirSync(OUT, { recursive: true });
 const results = { pages: [], axe: [], errors: [] };
 
+// Counts CSV records (quoted cells may contain commas and line breaks).
+function csvRecords(text) {
+  let n = 0, inQ = false, any = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) { if (ch === '"') { if (text[i + 1] === '"') i++; else inQ = false; } continue; }
+    if (ch === '"') { inQ = true; any = true; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; if (any) n++; any = false; } else any = true;
+  }
+  return n + (any ? 1 : 0);
+}
+
 async function login(ctx, email) {
   const r = await ctx.request.post(`${BASE}/auth/dev-login`, { data: { email }, headers: { Origin: BASE } });
   if (!r.ok()) throw new Error(`login ${email} -> ${r.status()}`);
@@ -50,6 +61,7 @@ async function shot(page, name, url, { waitFor, full = true, scan = true, action
     let ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 1360, height: 860 }, deviceScaleFactor: 1 });
     let page = await ctx.newPage();
     await shot(page, '01-login', '/login', { waitFor: 'text=Development sign-in' });
+    await shot(page, '27-privacy', '/privacy', { waitFor: 'text=How long it is kept' });
     await ctx.close();
 
     // Employee
@@ -101,6 +113,16 @@ async function shot(page, name, url, { waitFor, full = true, scan = true, action
     await page.getByRole('button', { name: 'Table' }).click();
     await page.waitForSelector('table');
     const first = await page.locator('table tbody tr a').first().getAttribute('href');
+    results.caseRecordFor = first;
+    {
+      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.getByRole('button', { name: 'Export CSV' }).click()]);
+      const file = path.join(OUT, 'queue-export.csv');
+      await dl.saveAs(file);
+      const txt = fs.readFileSync(file, 'utf8');
+      fs.unlinkSync(file);
+      results.queueExport = { file: dl.suggestedFilename(), bom: txt.charCodeAt(0) === 0xfeff, header: txt.slice(1, 30), rows: csvRecords(txt.slice(1)) - 1 };
+      if (!results.queueExport.bom || !results.queueExport.header.startsWith('Ticket ID') || results.queueExport.rows < 1) throw new Error(`queue export looks wrong: ${JSON.stringify(results.queueExport)}`);
+    }
     await shot(page, '14-desk-ticket', first, { waitFor: 'text=Workflow' });
     await shot(page, '15-desk-appointments', '/desk/appointments', { waitFor: 'text=Appointments' });
     await shot(page, '16-campaigns', '/desk/campaigns', { waitFor: 'table' });
@@ -116,6 +138,59 @@ async function shot(page, name, url, { waitFor, full = true, scan = true, action
     await shot(page, '20-admin-settings', '/admin/settings', { waitFor: 'text=Branding' });
     await shot(page, '21-admin-sla', '/admin/sla', { waitFor: 'text=Service levels' });
     await shot(page, '22-admin-cycles', '/admin/payroll-cycles', { waitFor: 'table' });
+    await shot(page, '28-admin-go-live', '/admin/go-live', { waitFor: 'text=Checklist' });
+    await shot(page, '29-admin-records', '/admin/records', { waitFor: 'text=What is saved' });
+    {
+      await page.getByRole('button', { name: 'Download register (CSV)' }).click();
+      await page.getByRole('dialog').getByRole('checkbox').click();
+      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.getByRole('dialog').getByRole('button', { name: 'Download', exact: true }).click()]);
+      const file = path.join(OUT, 'register.csv');
+      await dl.saveAs(file);
+      const txt = fs.readFileSync(file, 'utf8');
+      fs.unlinkSync(file);
+      const summary = await (await ctx.request.get(`${BASE}/api/admin/records/summary`)).json();
+      results.registerDownload = { file: dl.suggestedFilename(), bom: txt.charCodeAt(0) === 0xfeff, rows: csvRecords(txt.slice(1)) - 1, ticketsInDatabase: summary.counts.tickets };
+      if (!results.registerDownload.bom || results.registerDownload.rows !== summary.counts.tickets) throw new Error(`register download looks wrong: ${JSON.stringify(results.registerDownload)}`);
+    }
+    await shot(page, '30-access-add', '/admin/people', {
+      waitFor: 'table',
+      action: async (p) => {
+        await p.getByRole('button', { name: 'Add people by email' }).click();
+        await p.getByLabel('Emails').fill('new.joiner@example.com\nSecond Joiner <second.joiner@example.com>\nsomeone@personal.example');
+        await p.waitForSelector('text=3 people found');
+      },
+    });
+    await page.getByRole('button', { name: /to the access list/ }).click();
+    await page.waitForSelector('text=Given access again');
+    results.accessAdd = (await page.getByRole('dialog').innerText()).replace(/\s+/g, ' ').slice(0, 300);
+    await page.screenshot({ path: path.join(OUT, '31-access-added.png') });
+    await page.getByRole('button', { name: 'Done' }).click();
+    await shot(page, '32-case-record', `${results.caseRecordFor}/record`, { waitFor: 'text=Case record' });
+    // Pause: employees are refused; reopen: they can sign in again.
+    await page.goto(`${BASE}/admin/go-live`, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Pause the portal' }).click();
+    await page.getByLabel(/Reason/).fill('E2E check of the pause switch (synthetic data)');
+    await page.getByRole('button', { name: 'Pause now' }).click();
+    await page.waitForSelector('text=Paused: employees cannot sign in.');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(OUT, '33-paused.png') });
+    {
+      const emp = await browser.newContext({ bypassCSP: true, viewport: { width: 1360, height: 860 } });
+      results.employeeSignInWhilePaused = (await emp.request.post(`${BASE}/auth/dev-login`, { data: { email: 'asha.rao@example.com' }, headers: { Origin: BASE } })).status();
+      await shot(await emp.newPage(), '34-login-paused', '/login?error=paused', { waitFor: 'text=paused by People' });
+      await emp.close();
+    }
+    await page.getByRole('button', { name: 'Open to employees' }).click();
+    await page.getByLabel('Type OPEN to confirm').fill('OPEN');
+    await page.getByRole('dialog').getByRole('button', { name: 'Open to employees' }).click();
+    await page.waitForSelector('text=Open since');
+    {
+      const emp = await browser.newContext();
+      results.employeeSignInAfterReopen = (await emp.request.post(`${BASE}/auth/dev-login`, { data: { email: 'asha.rao@example.com' }, headers: { Origin: BASE } })).status();
+      await emp.close();
+    }
+    if (results.employeeSignInWhilePaused !== 403 || results.employeeSignInAfterReopen !== 200) throw new Error(`go-live gate: paused=${results.employeeSignInWhilePaused} reopened=${results.employeeSignInAfterReopen}`);
     // Dark mode
     await page.evaluate(() => { localStorage.setItem('pp-theme', 'dark'); });
     await shot(page, '23-dark-insights', '/insights', { waitFor: 'text=Tickets by payroll month', scan: true });
@@ -130,6 +205,19 @@ async function shot(page, name, url, { waitFor, full = true, scan = true, action
     await shot(page, '26-mobile-wizard', '/tickets/new', { waitFor: 'h2:has-text("About you")' });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     results.mobileHorizontalOverflow = overflow;
+    await shot(page, '35-mobile-privacy', '/privacy', { waitFor: 'text=How long it is kept' });
+    results.mobileOverflowPages = [];
+    if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) results.mobileOverflowPages.push('/privacy');
+    await ctx.close();
+    // Phone width, admin pages added for go-live, access and records
+    ctx = await browser.newContext({ bypassCSP: true, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await login(ctx, 'anita.sharma@example.com');
+    page = await ctx.newPage();
+    for (const [name, url, waitFor] of [['36-mobile-go-live', '/admin/go-live', 'text=Checklist'], ['37-mobile-access', '/admin/people', 'table'], ['38-mobile-records', '/admin/records', 'text=What is saved']]) {
+      await shot(page, name, url, { waitFor });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) results.mobileOverflowPages.push(url);
+    }
+    if (results.mobileOverflowPages.length) results.mobileHorizontalOverflow = true;
     await ctx.close();
   } catch (e) {
     results.errors.push(String(e && e.stack || e));
@@ -138,7 +226,11 @@ async function shot(page, name, url, { waitFor, full = true, scan = true, action
     fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
     const consoleErrors = results.pages.filter((p) => p.consoleErrors.length).map((p) => p.name);
     const axeFailures = results.axe.filter((a) => a.violations.length).map((a) => `${a.name}: ${a.violations.map((v) => v.id).join(', ')}`);
-    console.log(JSON.stringify({ pages: results.pages.length, submittedCode: results.submittedCode, errors: results.errors, consoleErrors, axeFailures, mobileOverflow: results.mobileHorizontalOverflow }, null, 2));
+    console.log(JSON.stringify({
+      pages: results.pages.length, submittedCode: results.submittedCode, errors: results.errors, consoleErrors, axeFailures, mobileOverflow: results.mobileHorizontalOverflow,
+      mobileOverflowPages: results.mobileOverflowPages, queueExport: results.queueExport, registerDownload: results.registerDownload, accessAdd: results.accessAdd,
+      employeeSignInWhilePaused: results.employeeSignInWhilePaused, employeeSignInAfterReopen: results.employeeSignInAfterReopen,
+    }, null, 2));
     if (results.errors.length || consoleErrors.length || axeFailures.length || results.mobileHorizontalOverflow) process.exitCode = 1;
   }
 })();

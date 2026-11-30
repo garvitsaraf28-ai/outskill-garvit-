@@ -5,18 +5,22 @@ person must do it · **Needs approval** - a decision by the named owner.
 
 ## Must be true before real employee data
 
+The app enforces the items marked **(gate)**: it stays in set-up mode (staff only) and
+refuses to open to employees until they are recorded in Admin → Go-live checklist.
+
 | # | Item | Status | Owner |
 |---|---|---|---|
-| 1 | IT/security review of the code, this checklist and a test deployment | Needs approval | IT/security |
-| 2 | Privacy review (data collected, purpose, retention, access, notices to employees) | Needs approval | Privacy / legal |
+| 1 | IT/security review of the code, this checklist and a test deployment ([APPROVAL_PACK.md](APPROVAL_PACK.md)) **(gate)** | Needs approval | IT/security |
+| 2 | Privacy review (data collected, purpose, retention, access, notices to employees) **(gate)** | Needs approval | Privacy / legal |
 | 3 | Code moved to an Outskill-owned private repository; branch protection on | Needs action | IT |
 | 4 | Company-owned Cloudflare account; Free plan; no billing enabled | Needs action | IT |
 | 5 | Google OAuth client in the company's Google Cloud project; consent screen *Internal* (or *External* only if former-employee sign-in is approved) | Needs approval | IT/security |
 | 6 | `ALLOWED_EMAIL_DOMAINS`, `APP_ORIGIN`, `GOOGLE_CLIENT_ID`, `ENVIRONMENT=production`, `DEV_LOGIN=false` set; `GOOGLE_CLIENT_SECRET` set as a secret | Needs action | Deployer |
 | 7 | Database created, migrations applied, first admin signed in, `BOOTSTRAP_ADMIN_EMAILS` cleared | Needs action | Deployer |
-| 8 | Roster imported from the HR system; roles assigned (HR with location scope, Finance, at least two admins) | Needs action | P&C + CHRO |
-| 9 | SLA targets, escalation rules, holidays and retention period agreed and configured | Needs approval | P&C (retention: + legal) |
-| 10 | Help articles reviewed; only approved ones published | Needs approval | P&C |
+| 8 | Access list filled (roster import or pasted emails); roles assigned (HR with location scope, Finance, at least two admins) **(gate: HR + admin present)** | Needs action | P&C + CHRO |
+| 9 | SLA targets, escalation rules, holidays and retention period agreed and configured **(gate: confirmations)** | Needs approval | P&C (retention: + legal) |
+| 10 | Help articles reviewed; only approved ones published **(gate: confirmation)** | Needs approval | P&C |
+| 10a | Privacy contact entered (shown on the public `/privacy` page) **(gate)** | Needs action | P&C / privacy |
 | 11 | Employees informed (what the portal is for, who can see their queries, what not to share) | Needs action | P&C |
 | 12 | Backup routine set up and one restore tested | Needs action | IT |
 | 13 | Free-plan limits re-checked on Cloudflare's current pricing pages | Needs action | IT |
@@ -38,10 +42,15 @@ person must do it · **Needs approval** - a decision by the named owner.
 | Business-hours SLAs, pauses, priority suggestion, escalations once per due time, auto-close | Done | Unit + integration tests; scheduled job run locally |
 | Campaigns, sessions, slots; no double booking (database constraints) | Done | Concurrency test |
 | CSV export with formula neutralising and role-based amounts | Done | Integration tests |
-| Roster import with dry run and validation | Done | Integration test |
+| Roster import with dry run and validation; any file size (parts of 500 rows, cross-file duplicate checks); revoke-missing preview | Done | Integration + unit tests |
+| Go-live gate: set-up / open / paused, approvals recorded, checklist enforced by the server, pause ends employee sessions | Done | Integration tests; browser test pauses and reopens (employee sign-in 403 while paused, 200 after) |
+| Access list: paste emails to add, remove/restore access | Done | Integration + unit tests; browser test |
+| Records: case record, ticket register, message log (no internal notes, audited, paged) | Done | Integration tests; browser test downloads the register (135 of 135 rows) |
+| Public privacy page; employee "not open / paused" screens | Done | Browser test |
+| Email/Slack "send test" buttons | Done | Integration test (reports the missing setting); live sending not tested |
 | Analytics with definitions; headcount-based rates only when available | Done | Integration test; browser check |
-| Employee, desk, insights, admin UIs; light/dark; phone layout | Done | Browser smoke test (22 pages, no console errors, no horizontal scroll at 390 px) |
-| Automated accessibility scan (axe-core, WCAG 2.0/2.1 A and AA rules) | Done | 0 violations on 22 pages |
+| Employee, desk, insights, admin UIs; light/dark; phone layout | Done | Browser smoke test (32 pages, no console errors, no horizontal scroll at 390 px on the six pages checked) |
+| Automated accessibility scan (axe-core, WCAG 2.0/2.1 A and AA rules) | Done | 0 violations on 32 pages |
 | Security headers (CSP, HSTS, frame denial, no-store on API) | Done | Checked on the local server |
 | Free-tier efficiency (indexed frequent queries) | Done | Query plans on a 5,243-ticket database |
 | Email (Gmail API) and Slack | Built, off by default; **not tested against live services** | Needs credentials and approval |
@@ -49,7 +58,8 @@ person must do it · **Needs approval** - a decision by the named owner.
 
 ## Go-live day
 
-1. Deploy (DEPLOYMENT.md), run the checks in step 7.
-2. Pilot users sign in; raise and resolve one test ticket each way (employee and staff) with clearly marked test content; delete or cancel it afterwards.
-3. Create the month's campaign and sessions; send the announcement with the link.
-4. Watch Cloudflare metrics and the desk dashboard during the first week.
+1. Deploy (DEPLOYMENT.md), run the checks in step 7. The portal is in set-up mode.
+2. Staff rehearse in set-up mode with clearly marked test content; cancel test tickets afterwards.
+3. Record the approvals and open the portal (Admin → Go-live checklist). Pilot employees sign in and raise one real query each.
+4. Create the month's campaign and sessions; send the announcement with the link.
+5. Watch Cloudflare metrics and the desk dashboard during the first week. If anything looks wrong, pause the portal.

@@ -69,7 +69,11 @@ session refreshes and escalations.
 
 ## Where the free plan could be tight
 
-1. **CPU time on heavy one-off actions.** Importing a roster of thousands of rows, exporting thousands of tickets to CSV, or analytics over a very long range do more work in one request. If such a request fails with a CPU-limit error (Cloudflare error 1102): import the roster in files of about 300 rows (run "revoke missing" only with a complete file, or revoke people individually), export with a month filter, and use shorter analytics ranges.
+1. **CPU time on heavy one-off actions.** These are now split so that no single request does much work:
+   - Roster imports go in parts of 500 rows, and each part reads only the people named in it. "Remove access for people not in this file" runs as one set-based SQL statement.
+   - Queue exports, the ticket register and the message log are fetched 500 rows per request and joined in the browser.
+
+   Analytics over a very long range is the remaining heavy request; use shorter ranges if it ever fails with a CPU-limit error (Cloudflare error 1102).
 2. **Many staff leaving the desk open.** Polling only runs while the tab is visible; intervals are 2 and 5 minutes. They can be lengthened in `src/app` if needed.
 3. **Very long retention.** Old closed tickets do not slow the default views (indexes), but the "all tickets" view and exports scan more. Use Admin → Data retention once People & Culture and legal agree a period.
 

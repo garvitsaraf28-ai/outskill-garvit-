@@ -22,6 +22,8 @@ me.get('/session', async (c) => {
     csrfToken: u.csrfToken,
     branding: { brandPrimary: s.brandPrimary, logoUrl: s.logoUrl },
     features: { attachments: s.attachmentsEnabled },
+    portal: u.portal,
+    privacyContact: s.privacyContact,
   });
 });
 

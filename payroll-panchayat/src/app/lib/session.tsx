@@ -11,6 +11,9 @@ export interface Session {
   csrfToken: string;
   branding: { brandPrimary: string; logoUrl: string };
   features: { attachments: boolean };
+  /** setup: before go-live (staff only) · live: open to employees · paused: closed again by an admin */
+  portal: 'setup' | 'live' | 'paused';
+  privacyContact: string;
 }
 
 const Ctx = createContext<Session | null>(null);

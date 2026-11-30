@@ -14,10 +14,13 @@ export function csvCell(value: unknown): string {
 }
 
 export function toCsv(headers: string[], rows: unknown[][]): string {
-  const lines = [headers.map(csvCell).join(',')];
-  for (const r of rows) lines.push(r.map(csvCell).join(','));
   // BOM so Excel opens UTF-8 (the rupee sign, Indian names) correctly.
-  return '﻿' + lines.join('\r\n') + '\r\n';
+  return '\ufeff' + [headers.map(csvCell).join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\r\n') + '\r\n';
+}
+
+/** Rows only (no BOM, no header): later pages of a download that is assembled in the browser. */
+export function toCsvRows(rows: unknown[][]): string {
+  return rows.length ? rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n' : '';
 }
 
 /** Minimal RFC 4180 parser for roster imports (quoted fields, escaped quotes, CRLF). */

@@ -67,7 +67,7 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 ## 5. Create the tables and deploy
 
 ```bash
-npm test                     # 66 tests should pass
+npm test                     # 85 tests should pass
 npm run deploy               # typecheck, build, apply D1 migrations remotely, deploy the Worker
 ```
 
@@ -90,16 +90,21 @@ the same address, and redeploy.
 
 ## 8. First-time setup in the app
 
+A new installation is in **set-up mode**: only people with the HR, Finance or admin role
+can sign in, and employees are told the portal is not open yet. Every step below is
+safe to do in set-up mode. Use test content only until step 9.
+
 Signed in as the admin:
 
 1. **Admin → Settings:** confirm allowed domains, brand colour and logo, business hours, payroll cycle days, reopen window, retention period (**Approval: P&C and legal** for the retention period).
-2. **Admin → Roster import:** download the template, fill `email, name, employee_id, location, department, designation, employment_status, exit_date` from the HR system, run the **dry run**, fix errors, then import. The file is processed once and not stored.
-3. **Admin → People & roles:** give HR people the HR role with their location scope, Finance people the Finance role, and add at least one more admin.
+2. **Admin → Access list & roles:** add a second admin and the People & Culture and Finance staff (*Add people by email* takes a pasted list). Give HR people the HR role with their location scope, Finance people the Finance role.
+3. **Admin → Roster import** (or *Add people by email*): add everyone who should have access. Download the template, fill `email, name, employee_id, location, department, designation, employment_status, exit_date` from the HR system, run the **dry run**, fix errors, then import. Files of any size are checked and sent in parts of 500 rows; the file itself is not stored.
 4. Clear `BOOTSTRAP_ADMIN_EMAILS` in `wrangler.jsonc` and redeploy.
 5. **Admin → SLAs, holidays & routing:** set the service levels, escalation rules and the approved holiday list; optionally route categories or locations to named owners.
 6. **Admin → Categories:** adjust categories and subcategories if needed.
 7. **Admin → Knowledge base:** People & Culture reviews each draft; an admin publishes only approved articles.
 8. **Admin → Payroll cycles:** enter employees processed per payroll so per-employee rates can be shown.
+9. **Admin → Go-live checklist** (**Approval: IT/security and privacy**): tick the People & Culture confirmations, add the privacy contact, record the IT/security and privacy approvals (name, role, date, reference to the written approval), then **Open to employees** (type `OPEN`). The server checks the checklist again and refuses to open if anything required is missing. **Pause the portal** on the same page signs all employees out at once if you ever need to stop.
 
 ## 9. Each month
 
@@ -112,14 +117,16 @@ See [ADMIN_GUIDE.md](ADMIN_GUIDE.md).
 1. In the Google Cloud project, enable the **Gmail API** and create a **service account**; create a JSON key.
 2. In Google Workspace Admin → Security → API controls → **Domain-wide delegation**, add the service account's client ID with only the scope `https://www.googleapis.com/auth/gmail.send`.
 3. Choose a sender mailbox (for example a P&C desk mailbox) and set `GMAIL_SENDER` and `EMAIL_PROVIDER=gmail` in `wrangler.jsonc`.
-4. `npx wrangler secret put GMAIL_SERVICE_ACCOUNT_JSON` (paste the key JSON), deploy, then switch on **Email notifications** in Admin → Settings.
+4. `npx wrangler secret put GMAIL_SERVICE_ACCOUNT_JSON` (paste the key JSON) and deploy.
+5. In Admin → Settings choose **Send me a test email**. It reports success or the exact missing piece. Only when it works, switch on **Email notifications**.
 
 Emails contain the ticket ID, a status phrase and a sign-in link - never amounts or descriptions.
 
 ## 11. Optional Slack alerts
 
 Create an incoming webhook for the private HR operations channel, run
-`npx wrangler secret put SLACK_WEBHOOK_URL`, and switch on **Slack alerts** in Settings.
+`npx wrangler secret put SLACK_WEBHOOK_URL`, use **Send a test Slack message** in Admin →
+Settings, and switch on **Slack alerts** once the test message arrives.
 Only P1 tickets and SLA escalations are posted, with ticket IDs and no personal details.
 
 ## Updating

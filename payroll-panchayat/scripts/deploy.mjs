@@ -25,6 +25,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { liveCheck, rowsToLine, rowsToMarkdown } from './live-check.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CHECK = process.argv.includes('--check');
@@ -33,6 +34,8 @@ const DB_NAME = 'payroll_panchayat';
 const SECRET_KEYS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'BOOTSTRAP_ADMIN_EMAILS', 'ALLOWED_EMAIL_DOMAINS', 'GMAIL_SERVICE_ACCOUNT_JSON', 'SLACK_WEBHOOK_URL'];
 
 const say = (msg) => process.stdout.write(`${msg}\n`);
+/** One-line GitHub annotation (shown on the run page and readable through the GitHub API). */
+const annotate = (level, title, msg) => { if (process.env.GITHUB_ACTIONS) say(`::${level} title=${title}::${msg.replace(/\r?\n/g, ' ')}`); };
 /** On GitHub Actions, also show the outcome at the top of the run's page. */
 const summary = (md) => { if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`); } catch { /* best effort */ } } };
 const fail = (msg) => {
@@ -157,6 +160,15 @@ async function main() {
   say(`\nThe Payroll Panchayat is deployed at ${origin}`);
   say(`Google sign-in redirect URI to register: ${origin}/auth/callback`);
   say('It starts in set-up mode: only People & Culture, Finance and admins can sign in until the go-live checklist is complete.');
+  annotate('notice', 'Address', origin);
+
+  // Check the live site from the outside (public pages and signed-out answers only).
+  say('\nChecking the live site…');
+  const rows = await liveCheck(origin);
+  for (const r of rows) say(`  ${r.level.toUpperCase().padEnd(4)} ${r.name}: ${r.detail}`);
+  const failed = rows.filter((r) => r.level === 'fail');
+  annotate(failed.length ? 'error' : 'notice', 'Live check', rowsToLine(rows));
+  for (const r of failed) annotate('error', r.name, r.detail);
   const missing = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'BOOTSTRAP_ADMIN_EMAILS'].filter((k) => !secrets[k]);
   if (missing.length) say(`If not added yet, add these in Cloudflare > Workers & Pages > ${WORKER} > Settings > Variables and Secrets (type Secret): ${missing.join(', ')}.`);
   summary([
@@ -167,11 +179,19 @@ async function main() {
     `| Address | ${origin} |`,
     `| Google redirect URI | ${origin}/auth/callback |`,
     '',
-    'It is in **set-up mode**: only People & Culture, Finance and admins can sign in until an admin completes the go-live checklist with the IT/security and privacy approvals.',
+    rows.portal === 'live' ? 'It is **open to employees**.'
+      : rows.portal === 'paused' ? 'It is **paused**: employees cannot sign in until an admin reopens it (Admin > Go-live checklist).'
+        : 'It is in **set-up mode**: only People & Culture, Finance and admins can sign in until an admin completes the go-live checklist with the IT/security and privacy approvals.',
     missing.length
       ? `\nSign-in settings not provided in this run: ${missing.join(', ')}. Add them as repository secrets (or in Cloudflare) and run this workflow again.`
       : '\nSign-in settings were uploaded with this run.',
+    '',
+    '#### Live check',
+    '',
+    rowsToMarkdown(rows),
+    failed.length ? '\nA check failed: the portal is online, but something above needs fixing before people use it.' : '',
   ].join('\n'));
+  if (failed.length) process.exitCode = 1;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

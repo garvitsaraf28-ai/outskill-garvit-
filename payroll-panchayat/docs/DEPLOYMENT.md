@@ -33,9 +33,12 @@ The workflow runs every automated test, then `scripts/deploy.mjs`:
 
 - finds or creates the `payroll_panchayat` database (created in Asia-Pacific unless `D1_LOCATION` says otherwise - **Approval: IT/privacy** if Outskill has a data-location requirement);
 - applies the database migrations;
-- builds the app and deploys it in production mode, with developer sign-in off.
+- builds the app and deploys it in production mode, with developer sign-in off;
+- checks the live site from the outside: the site and database answer, the security headers are present, signed-out requests are refused and not cached, the test-only sign-in is off, and whether Google sign-in is set up. It reads only public pages and never signs in.
 
-The last lines of the log show the address and the **Google redirect URI**. Run the same workflow again for every later update.
+The top of the run page shows the address, the **Google redirect URI** and the live check (also in the last lines of the log). If a check fails, the run is marked failed even though the portal is online; fix the item it names before anyone uses the portal. Run the same workflow again for every later update.
+
+To repeat the live check at any time: `npm run check:live -- https://<the portal's address>`.
 
 *Without GitHub Actions:* on any computer with Node.js 22.12 or newer, run
 `cd payroll-panchayat && npm ci && CLOUDFLARE_API_TOKEN=<token> npm run deploy`. It does

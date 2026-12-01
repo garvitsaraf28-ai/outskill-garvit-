@@ -18,7 +18,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply payroll_panchayat --remote",
     "e2e": "node scripts/e2e-smoke.cjs",
     "deploy": "npm run typecheck && node scripts/deploy.mjs",
-    "deploy:check": "node scripts/deploy.mjs --check"
+    "deploy:check": "node scripts/deploy.mjs --check",
+    "check:live": "node scripts/live-check.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

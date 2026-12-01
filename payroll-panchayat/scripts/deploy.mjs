@@ -21,7 +21,7 @@
 // Values are never printed.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,13 @@ const DB_NAME = 'payroll_panchayat';
 const SECRET_KEYS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'BOOTSTRAP_ADMIN_EMAILS', 'ALLOWED_EMAIL_DOMAINS', 'GMAIL_SERVICE_ACCOUNT_JSON', 'SLACK_WEBHOOK_URL'];
 
 const say = (msg) => process.stdout.write(`${msg}\n`);
-const fail = (msg) => { process.stderr.write(`\nDeploy stopped: ${msg}\n`); process.exit(1); };
+/** On GitHub Actions, also show the outcome at the top of the run's page. */
+const summary = (md) => { if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`); } catch { /* best effort */ } } };
+const fail = (msg) => {
+  process.stderr.write(`\nDeploy stopped: ${msg}\n`);
+  summary(`### Deploy stopped\n\n${msg}\n\nNothing was changed by this run after that point. Copy this message to whoever maintains the portal.`);
+  process.exit(1);
+};
 
 /** wrangler.jsonc without comments (string-aware, so "https://" survives). */
 export function stripJsonComments(text) {
@@ -85,7 +91,7 @@ async function main() {
     say('Check mode: nothing is uploaded and no Cloudflare account is used.');
     origin ||= `https://${WORKER}.example.workers.dev`;
   } else {
-    if (!process.env.CLOUDFLARE_API_TOKEN) fail('CLOUDFLARE_API_TOKEN is not set. Create an API token in Cloudflare (My Profile > API Tokens) and provide it as described in docs/DEPLOYMENT.md.');
+    if (!process.env.CLOUDFLARE_API_TOKEN) fail('CLOUDFLARE_API_TOKEN is not set. Create an API token in Cloudflare (person icon > Settings > API Tokens) and provide it as described in docs/DEPLOYMENT.md.');
     if (!accountId) {
       const accounts = await api('/accounts?per_page=50');
       if (accounts.length !== 1) fail(`the token can see ${accounts.length} accounts. Set CLOUDFLARE_ACCOUNT_ID to the one to use.`);
@@ -153,6 +159,19 @@ async function main() {
   say('It starts in set-up mode: only People & Culture, Finance and admins can sign in until the go-live checklist is complete.');
   const missing = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'BOOTSTRAP_ADMIN_EMAILS'].filter((k) => !secrets[k]);
   if (missing.length) say(`If not added yet, add these in Cloudflare > Workers & Pages > ${WORKER} > Settings > Variables and Secrets (type Secret): ${missing.join(', ')}.`);
+  summary([
+    '### The Payroll Panchayat is online',
+    '',
+    '| | |',
+    '|---|---|',
+    `| Address | ${origin} |`,
+    `| Google redirect URI | ${origin}/auth/callback |`,
+    '',
+    'It is in **set-up mode**: only People & Culture, Finance and admins can sign in until an admin completes the go-live checklist with the IT/security and privacy approvals.',
+    missing.length
+      ? `\nSign-in settings not provided in this run: ${missing.join(', ')}. Add them as repository secrets (or in Cloudflare) and run this workflow again.`
+      : '\nSign-in settings were uploaded with this run.',
+  ].join('\n'));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

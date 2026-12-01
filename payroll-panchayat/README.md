@@ -50,7 +50,7 @@ dates are DD MMM YYYY.
 
 ## Run it locally (synthetic data)
 
-Requires Node.js 20+.
+Requires Node.js 22.12 or newer (the Cloudflare deploy tool needs it).
 
 ```bash
 cd payroll-panchayat

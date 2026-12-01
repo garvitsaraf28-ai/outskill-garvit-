@@ -37,7 +37,7 @@ The workflow runs every automated test, then `scripts/deploy.mjs`:
 
 The last lines of the log show the address and the **Google redirect URI**. Run the same workflow again for every later update.
 
-*Without GitHub Actions:* on any computer with Node.js 20+, run
+*Without GitHub Actions:* on any computer with Node.js 22.12 or newer, run
 `cd payroll-panchayat && npm ci && CLOUDFLARE_API_TOKEN=<token> npm run deploy`. It does
 exactly the same, and `npm run deploy:check` does a full offline check that uploads
 nothing.

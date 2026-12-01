@@ -16,7 +16,7 @@ const why = (e) => String(e?.cause?.code || e?.message || e);
  * Runs the checks and returns rows of { name, level, detail }, where level is
  * pass, todo (an expected next set-up step), warn (try again later) or fail.
  */
-export async function liveCheck(origin, { waitSeconds = 120 } = {}) {
+export async function liveCheck(origin, { waitSeconds = 120, expectGoogle = false } = {}) {
   origin = origin.replace(/\/+$/, '');
   const rows = [];
   const add = (name, level, detail) => rows.push({ name, level, detail });
@@ -79,7 +79,13 @@ export async function liveCheck(origin, { waitSeconds = 120 } = {}) {
   } catch (e) { add('Developer sign-in switched off', 'fail', why(e)); }
 
   try {
-    const r = await get(`${origin}/auth/login`);
+    // A deploy reaches every Cloudflare location within seconds, but not instantly: when
+    // this run uploaded the Google settings, give the new version up to a minute.
+    let r = await get(`${origin}/auth/login`);
+    for (let i = 0; expectGoogle && i < 12 && (r.headers.get('location') || '').includes('sso_not_configured'); i++) {
+      await sleep(5000);
+      r = await get(`${origin}/auth/login`);
+    }
     const loc = r.headers.get('location') || '';
     if (loc.startsWith('https://accounts.google.com/')) {
       const redirect = new URL(loc).searchParams.get('redirect_uri');

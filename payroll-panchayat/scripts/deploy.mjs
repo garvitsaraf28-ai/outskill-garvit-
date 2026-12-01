@@ -195,7 +195,7 @@ async function main() {
 
   // Check the live site from the outside (public pages and signed-out answers only).
   say('\nChecking the live site…');
-  const rows = await liveCheck(origin);
+  const rows = await liveCheck(origin, { expectGoogle: Boolean(secrets.GOOGLE_CLIENT_ID && secrets.GOOGLE_CLIENT_SECRET) });
   for (const r of rows) say(`  ${r.level.toUpperCase().padEnd(4)} ${r.name}: ${r.detail}`);
   const failed = rows.filter((r) => r.level === 'fail');
   annotate(failed.length ? 'error' : 'notice', 'Live check', rowsToLine(rows));

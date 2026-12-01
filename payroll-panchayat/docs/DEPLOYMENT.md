@@ -23,7 +23,7 @@ who set the portal up; import the full employee list after it.
 
 1. Sign up at `dash.cloudflare.com` with the company mailbox and verify the email. Choose the **Free** plan; no card is needed.
 2. Open **Workers & Pages** once. When asked, choose the account's `workers.dev` name (for example the company name plus `-hr`). The portal's address becomes `https://payroll-panchayat.<that-name>.workers.dev`.
-3. **My Profile → API Tokens → Create Token → "Edit Cloudflare Workers" template → Use template.** Add one more permission: **Account · D1 · Edit**. Under *Account Resources* choose only the company account. Optionally set an expiry. **Continue → Create Token**, and copy the token (it is shown once). Treat it like a password.
+3. **Person icon (top right) → Settings → API Tokens → Create Token → "Edit Cloudflare Workers" template → Use template.** (Older screens: My Profile → API Tokens.) Add one more permission: **Account · D1 · Edit**. Under *Account Resources* choose only the company account. Optionally set an expiry. **Continue → Create Token**, and copy the token (it is shown once). Treat it like a password.
 
 ## 2. Put it online (one click)
 

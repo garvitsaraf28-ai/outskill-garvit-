@@ -1,5 +1,9 @@
 # The Payroll Panchayat
 
+> **This folder is a copy.** The app now lives in its own private repository,
+> `garvitsaraf28-ai/payroll-panchayat`, which is where it is deployed from and where
+> changes should be made.
+
 **Money matters. Clarity matters more.** — Your monthly payroll help desk.
 
 An internal web app for Outskill's People & Culture team. Employees raise payroll

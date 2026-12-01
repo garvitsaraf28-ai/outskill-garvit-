@@ -8,7 +8,7 @@
 #
 # SETUP (once) - Settings > Secrets and variables > Actions > New repository secret
 #
-#   CLOUDFLARE_API_TOKEN    Cloudflare > My Profile > API Tokens > Create token >
+#   CLOUDFLARE_API_TOKEN    Cloudflare > person icon > Settings > API Tokens > Create token >
 #                           template "Edit Cloudflare Workers", add the permission
 #                           Account > D1 > Edit, limit it to the company account.
 #   CLOUDFLARE_ACCOUNT_ID   only if the token can see more than one account

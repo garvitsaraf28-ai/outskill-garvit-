@@ -11,7 +11,7 @@ import {
   sha256Hex, uuid, type AppEnv, type AuthUser, type Env, type Profile,
 } from './lib';
 import { audit } from './notify';
-import { loadGoLive } from './portal';
+import { loadGoLive, shouldSelfEnrol } from './portal';
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -244,15 +244,27 @@ authRoutes.get('/callback', async (c) => {
   // domain is configured, but still only with a managed Workspace account.
   if (!hd || !(hd === domain || domains.includes(hd))) return fail('domain_not_allowed');
   if (!isBootstrap(env, email) && !domains.includes(domain)) return fail('domain_not_allowed');
-  const userId = await findOrBootstrapUser(env, email, claims.name ?? email);
-  if (!userId) return fail('not_in_roster');
+  const domainAllowed = domains.includes(domain);
+  const gate = (await loadGoLive(env.DB)).status;
+  let userId = await findOrBootstrapUser(env, email, claims.name ?? email);
+  // Self-enrolment: when an admin has switched it on, a company account that is not
+  // yet on the access list is added as an employee on first sign-in - but only once
+  // the portal is open to employees, and only with the employee role (never staff).
+  if (shouldSelfEnrol({ resolvedUserId: userId, selfEnrollment: settings.selfEnrollment, domainAllowed, gate })) {
+    userId = await enrolEmployee(env, email, claims.name ?? email);
+  }
+  if (!userId) {
+    // With self-enrolment on, a company account that arrives before the portal is
+    // open (or while it is paused) sees the portal's own message, not "not on the list".
+    if (settings.selfEnrollment && domainAllowed && !isBootstrap(env, email)) return fail(gate === 'paused' ? 'paused' : 'not_open');
+    return fail('not_in_roster');
+  }
   const u = await env.DB.prepare(
     `SELECT u.status, p.employment_status FROM users u LEFT JOIN employee_profiles p ON p.user_id = u.id WHERE u.id = ?`,
   ).bind(userId).first<{ status: string; employment_status: string | null }>();
   if (!u || u.status !== 'active') return fail('access_revoked');
   const isAdmin = await env.DB.prepare("SELECT 1 FROM user_roles WHERE user_id = ? AND role_key = 'admin'").bind(userId).first();
   if (u.employment_status === 'exited' && !isAdmin) return fail('access_revoked');
-  const gate = (await loadGoLive(env.DB)).status;
   if (gate !== 'live') {
     const staff = await env.DB.prepare("SELECT 1 FROM user_roles WHERE user_id = ? AND role_key IN ('hr','finance','admin')").bind(userId).first();
     if (!staff) return fail(gate === 'paused' ? 'paused' : 'not_open');
@@ -285,6 +297,30 @@ async function findOrBootstrapUser(env: Env, email: string, name: string): Promi
     env.DB.prepare("INSERT INTO user_roles (user_id, role_key, created_at) VALUES (?, 'admin', ?)").bind(id, t),
   ]);
   await audit(env.DB, { id, email }, 'auth.bootstrap_admin', 'user', id, {});
+  return id;
+}
+
+/**
+ * Adds a company account as an employee (no staff role) on first sign-in, used only
+ * when self-enrolment is on and the caller has confirmed the domain and that the
+ * portal is open. Audited, and safe if the same person's first sign-in races itself.
+ */
+export async function enrolEmployee(env: Env, email: string, name: string): Promise<string> {
+  const id = uuid();
+  const t = now();
+  try {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO users (id, email, name, status, created_at, updated_at) VALUES (?,?,?,?,?,?)').bind(id, email, name.slice(0, 120), 'active', t, t),
+      env.DB.prepare('INSERT INTO employee_profiles (user_id, updated_at) VALUES (?, ?)').bind(id, t),
+    ]);
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) {
+      const again = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
+      if (again) return again.id;
+    }
+    throw e;
+  }
+  await audit(env.DB, { id, email }, 'auth.self_enroll', 'user', id, {});
   return id;
 }
 

@@ -147,6 +147,7 @@ Details are in [SECURITY.md](SECURITY.md) and [BUILD_STATUS.md](../BUILD_STATUS.
 | 9 | Attachments | Disabled | Keep disabled unless a private store with malware scanning and access control is approved |
 | 10 | Repository | Personal working repository | IT: move to an Outskill-owned private repository with branch protection |
 | 11 | First-admin setting | `BOOTSTRAP_ADMIN_EMAILS` exists for first sign-in only | IT: clear it after setup (the checklist reminds) |
+| 12 | Self-enrolment (how employees get on the list) | A setting, **off by default**. When an admin turns it on, any account on an allowed company domain is added as an **employee** on first sign-in - no pre-loaded roster. Staff roles are never granted this way, access can still be removed, and a leaver loses access when IT disables their Google account. The alternative is a roster import that an admin curates | IT/privacy: approve before it is switched on, since it makes the company domain (not a curated list) the gate |
 
 ## 8. Sign-off
 

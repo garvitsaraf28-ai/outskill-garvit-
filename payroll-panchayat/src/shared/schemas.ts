@@ -243,6 +243,7 @@ export const settingsSchema = z.object({
     sessionDays: z.number().int().min(0).max(30), closureDays: z.number().int().min(0).max(30), reportingDays: z.number().int().min(0).max(30),
   }).optional(),
   departments: z.array(z.object({ id: z.number().int().positive().optional(), name: required(80, 'Department'), isActive: z.boolean() })).max(100).optional(),
+  selfEnrollment: z.boolean().optional(),
   privacyContact: text(300).optional(),
   retentionConfirmed: z.boolean().optional(),
   slaReviewed: z.boolean().optional(),

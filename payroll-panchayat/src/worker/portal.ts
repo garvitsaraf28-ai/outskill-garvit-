@@ -25,6 +25,18 @@ export function saveGoLiveStmt(db: D1Database, g: GoLive, by: string | null, at:
 
 export const devLoginOn = (env: Env) => env.DEV_LOGIN === 'true' && env.ENVIRONMENT !== 'production';
 
+/**
+ * Whether a company account that is not yet on the access list is added as an
+ * employee on sign-in. Only when an admin switched self-enrolment on, the portal
+ * is already open to employees, and the account is on an allowed domain. The
+ * caller has already verified the domain and the Workspace `hd` claim; a resolved
+ * user id (an existing person or a bootstrap admin) means there is nothing to add.
+ * Staff roles are never granted this way.
+ */
+export function shouldSelfEnrol(opts: { resolvedUserId: string | null; selfEnrollment: boolean; domainAllowed: boolean; gate: PortalStatus }): boolean {
+  return !opts.resolvedUserId && opts.selfEnrollment && opts.domainAllowed && opts.gate === 'live';
+}
+
 export interface ChecklistItem { key: string; label: string; done: boolean; blocking: boolean; detail?: string; where?: string }
 
 export async function goLiveChecklist(env: Env, settings: Settings, g: GoLive): Promise<ChecklistItem[]> {
@@ -40,6 +52,7 @@ export async function goLiveChecklist(env: Env, settings: Settings, g: GoLive): 
   return [
     { key: 'domains', label: 'Company email domain set', done: domains.length > 0, blocking: true, detail: domains.join(', ') || 'Not set', where: 'Settings' },
     { key: 'access', label: 'Access list contains the people who may sign in', done: c.people >= 2, blocking: true, detail: `${c.people} people`, where: 'Access list' },
+    ...(settings.selfEnrollment ? [{ key: 'selfEnroll', label: 'Self-enrolment is ON: any company account is added on first sign-in', done: true, blocking: false, detail: 'Employees are not pre-listed; the company domain controls access. Needs privacy approval.', where: 'Settings' } as ChecklistItem] : []),
     { key: 'roles', label: 'At least one People & Culture (HR) person and one admin', done: c.hr >= 1 && c.admins >= 1, blocking: true, detail: `${c.hr} HR, ${c.admins} admin`, where: 'Access list' },
     { key: 'admins', label: 'At least two admins, so access can never be lost', done: c.admins >= 2, blocking: false, detail: `${c.admins} admin`, where: 'Access list' },
     { key: 'sla', label: 'Service levels, escalations and holidays reviewed', done: !!settings.slaReviewed, blocking: true, where: 'SLAs, holidays & routing' },

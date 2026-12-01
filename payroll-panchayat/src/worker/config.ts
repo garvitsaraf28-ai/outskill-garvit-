@@ -20,6 +20,10 @@ export interface Settings {
   slackNotifications: boolean;
   retentionMonths: number;
   cadence: { triageDays: number; validationDays: number; sessionDays: number; closureDays: number; reportingDays: number };
+  /** When on, a company-domain Google account that is not yet on the access list is
+   *  added as an employee on first sign-in (no roster needed). Staff roles are never
+   *  granted this way. Off by default; turning it on is a privacy decision. */
+  selfEnrollment: boolean;
   /** Shown to employees on the Privacy page (for example the People & Culture privacy mailbox). */
   privacyContact: string;
   /** Go-live checklist confirmations recorded by an admin. */
@@ -43,6 +47,7 @@ export const DEFAULT_SETTINGS: Settings = {
   slackNotifications: false,
   retentionMonths: 84,
   cadence: { triageDays: 1, validationDays: 2, sessionDays: 3, closureDays: 5, reportingDays: 7 },
+  selfEnrollment: false,
   privacyContact: '',
   retentionConfirmed: false,
   slaReviewed: false,

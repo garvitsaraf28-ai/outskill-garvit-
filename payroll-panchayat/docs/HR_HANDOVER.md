@@ -57,6 +57,8 @@ staff who set the portal up are added; the employee list follows the approval.
 - **Update the whole company at once.** *Roster import* takes a CSV of any size; it is checked and sent in parts of 500 rows automatically.
   - Always run *Check file (dry run)* first.
   - Tick *Remove access for people not in this file* only when the file lists everyone. Admins are never removed.
+  - A Google Workspace admin can export the whole company from Google Admin (**Directory → Users → Download users**) instead of building a sheet by hand.
+- **Or skip the employee list entirely (self-enrolment).** Admin → Settings → Sign-in → *Let any company account sign in automatically*. When on, anyone on an allowed company domain is added as an employee the first time they sign in, once the portal is open. Staff still get their roles by hand, you can still remove anyone, and a leaver loses access when IT disables their Google account. It makes the company domain the gate instead of a list you curate, so turn it on only with **privacy approval** (APPROVAL_PACK.md, row 12).
 - **Leavers.** Open the person and set Employment to *Exited*.
   - If IT allowed personal Gmail sign-in, give them Full & Final access under *Former employees*.
   - If not, HR raises and follows the query on their behalf.

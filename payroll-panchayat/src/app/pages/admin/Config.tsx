@@ -21,7 +21,7 @@ interface Reference {
     allowedEmailDomains: string[]; envAllowedEmailDomains: string[]; brandPrimary: string; logoUrl: string; businessHours: { start: string; end: string; workingDays: number[] };
     cycle: { startDay: number; endDay: number }; reopenWindowDays: number; autoCloseResolved: boolean; bookingChangeCutoffHours: number; maxTicketsPerHour: number;
     attachmentsEnabled: boolean; emailNotifications: boolean; slackNotifications: boolean; retentionMonths: number;
-    privacyContact: string; retentionConfirmed: boolean; slaReviewed: boolean; kbReviewed: boolean;
+    selfEnrollment: boolean; privacyContact: string; retentionConfirmed: boolean; slaReviewed: boolean; kbReviewed: boolean;
     cadence: { triageDays: number; validationDays: number; sessionDays: number; closureDays: number; reportingDays: number };
   };
 }
@@ -65,6 +65,13 @@ export function SettingsPage() {
         <CardContent className="flex flex-col gap-3">
           {s.envAllowedEmailDomains.length > 0 && <p className="text-sm">Set at deployment: {s.envAllowedEmailDomains.map((d) => <Badge key={d} className="mr-1">{d}</Badge>)}</p>}
           <Field label="Additional allowed domains" optional hint="Comma-separated, e.g. company.com">{(a) => <Input {...a} value={domainsText} onChange={(e) => setDomainsText(e.target.value)} />}</Field>
+          <label className="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2 text-sm">
+            <span>Let any company account sign in automatically
+              <span className="mt-0.5 block text-xs text-muted">Employees on an allowed domain are added on first sign-in - no roster needed. Staff still get their roles by hand. Removing access still works, and a leaver loses it when IT disables their Google account. Turn on only with privacy approval.</span>
+            </span>
+            <Switch checked={s.selfEnrollment} onCheckedChange={(v) => setS({ ...s, selfEnrollment: v })} aria-label="Let any company account sign in automatically" />
+          </label>
+          {s.selfEnrollment && <Callout tone="warning">Self-enrolment is on: anyone with a {(s.envAllowedEmailDomains[0] || s.allowedEmailDomains[0]) ? `@${s.envAllowedEmailDomains[0] || s.allowedEmailDomains[0]}` : 'company'} Google account can sign in once the portal is open. The company domain is the gate, not a list you curate.</Callout>}
         </CardContent>
       </Card>
       <Card>

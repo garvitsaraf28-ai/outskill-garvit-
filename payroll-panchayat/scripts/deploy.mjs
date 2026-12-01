@@ -13,6 +13,8 @@
 //   APP_ORIGIN             a custom domain, e.g. https://payroll.company.com
 //                          (default https://payroll-panchayat.<subdomain>.workers.dev)
 //   D1_LOCATION            where the database is created the first time (default apac)
+//   WORKERS_SUBDOMAIN      only if the account has no workers.dev address yet: the name to
+//                          register (default payroll-desk, with a short suffix if taken)
 // Sign-in settings are kept as Worker secrets. They can be added in the Cloudflare
 // dashboard (Workers & Pages > payroll-panchayat > Settings > Variables and Secrets)
 // or passed here; only the ones present are uploaded, nothing else is changed:
@@ -84,6 +86,40 @@ function wrangler(args, extraEnv = {}) {
   execFileSync('npx', ['wrangler', ...args], { cwd: ROOT, stdio: 'inherit', shell: process.platform === 'win32', env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: 'true', ...extraEnv } });
 }
 
+const NO_SUBDOMAIN_HELP = 'Open Workers & Pages in the Cloudflare dashboard once and choose a name, then run the deploy again.';
+
+/**
+ * The account's workers.dev name. A brand-new account has none yet; then one is
+ * registered (only when Cloudflare clearly says none exists, so an existing name
+ * is never changed).
+ */
+export async function workersSubdomain(accountId) {
+  try {
+    const sub = (await api(`/accounts/${accountId}/workers/subdomain`))?.subdomain;
+    if (sub) return sub;
+  } catch (e) {
+    if (e.status === 401 || e.status === 403) throw e;
+    if (e.status !== 404 && !/subdomain/i.test(e.message)) fail(`could not read the account's workers.dev address (${e.message}). ${NO_SUBDOMAIN_HELP}`);
+  }
+  const wanted = (process.env.WORKERS_SUBDOMAIN || '').trim().toLowerCase();
+  if (wanted && !/^[a-z0-9](?:[a-z0-9-]{0,40}[a-z0-9])?$/.test(wanted)) fail(`"${wanted}" cannot be used as an address name: use lowercase letters, numbers and dashes.`);
+  const base = wanted || 'payroll-desk';
+  const suffix = () => Math.random().toString(36).slice(2, 6);
+  let last = null;
+  for (const name of [base, `${base}-${suffix()}`, `${base}-${suffix()}`, `${base}-${suffix()}`]) {
+    try {
+      const r = await api(`/accounts/${accountId}/workers/subdomain`, { method: 'PUT', body: JSON.stringify({ subdomain: name }) });
+      const sub = r?.subdomain || name;
+      say(`Registered this account's web address name: ${sub}.workers.dev`);
+      return sub;
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) throw e;
+      last = e;
+    }
+  }
+  fail(`could not register a workers.dev address (${last?.message}). ${NO_SUBDOMAIN_HELP}`);
+}
+
 async function main() {
   const base = JSON.parse(stripJsonComments(readFileSync(join(ROOT, 'wrangler.jsonc'), 'utf8')));
   let accountId = process.env.CLOUDFLARE_ACCOUNT_ID || '';
@@ -101,12 +137,7 @@ async function main() {
       accountId = accounts[0].id;
     }
     say('Cloudflare account found.');
-    if (!origin) {
-      let sub = '';
-      try { sub = (await api(`/accounts/${accountId}/workers/subdomain`))?.subdomain ?? ''; } catch { sub = ''; }
-      if (!sub) fail('this account has no workers.dev subdomain yet. Open Workers & Pages in the Cloudflare dashboard once and choose one, then run the deploy again.');
-      origin = `https://${WORKER}.${sub}.workers.dev`;
-    }
+    if (!origin) origin = `https://${WORKER}.${await workersSubdomain(accountId)}.workers.dev`;
     const existing = await api(`/accounts/${accountId}/d1/database?name=${DB_NAME}&per_page=50`);
     const found = (existing ?? []).find((d) => d.name === DB_NAME);
     if (found) {

@@ -13,6 +13,9 @@
 #                           Account > D1 > Edit, limit it to the company account.
 #   CLOUDFLARE_ACCOUNT_ID   only if the token can see more than one account
 #
+#   The first run registers the account's workers.dev address name if it has none
+#   (the optional "address_name" box in Run workflow, or payroll-desk).
+#
 #   Optional - the same values can instead be added in Cloudflare
 #   (Workers & Pages > payroll-panchayat > Settings > Variables and Secrets):
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET   from the company's Google OAuth client
@@ -32,6 +35,11 @@ name: Deploy The Payroll Panchayat
 
 on:
   workflow_dispatch:
+    inputs:
+      address_name:
+        description: 'First run only (optional): a short name for the web address, e.g. outskill-hr. Leave empty to choose automatically.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -73,4 +81,5 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           BOOTSTRAP_ADMIN_EMAILS: ${{ secrets.BOOTSTRAP_ADMIN_EMAILS }}
           ALLOWED_EMAIL_DOMAINS: ${{ secrets.ALLOWED_EMAIL_DOMAINS }}
+          WORKERS_SUBDOMAIN: ${{ inputs.address_name }}
         run: node scripts/deploy.mjs

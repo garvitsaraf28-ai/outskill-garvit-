@@ -14,7 +14,7 @@
    shows, and nothing else.
 
      CBC   the "CBC" sales tracker spreadsheet (DG_CBC_ID below)
-     TAB   DG_TAB below - 'Nov 2026' for November. Next month, change
+     TAB   DG_TAB below - 'Dec 2026' for December. Next month, change
            that one line and deploy a new version.
 
    WHAT IS READ - READ ONLY. This file never writes to any sheet: not to
@@ -74,12 +74,15 @@
    today only and starts empty each morning.
 
    NEXT MONTH
-   Change DG_TAB to the new tab name (for example 'Dec 2026'), save,
+   Change DG_TAB to the new tab name (for example 'Jan 2027'), save,
+   run dangalCheck (the log must end ALL CHECKS PASS), then
    Deploy > Manage deployments > pencil > Version: New version > Deploy.
+   Use the 'Mon YYYY' tab. CBC also keeps older tabs under full month
+   names ('December' is Dec 2025, 'January' is Jan 2026) - never those.
    ===================================================================== */
 
 var DG_CBC_ID     = '1-r5VMZ2u9w7WrcyAgCdgzp4scJiJQONuPiUV6JbRu0s';
-var DG_TAB        = 'Nov 2026';
+var DG_TAB        = 'Dec 2026';
 var DG_TZ         = 'Asia/Kolkata';
 var DG_CACHE_SECS = 60;
 var DG_STALE_MS   = 20 * 60 * 1000;   /* older snapshot: re-seed, announce nothing */

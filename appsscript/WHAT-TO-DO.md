@@ -1,3 +1,30 @@
+# Sales Dangal + review move to December — 2 Dec 2026
+
+CBC's December tab is **"Dec 2026"** (checked 2 Dec: same columns A–AE as
+November, 121 rows). Not **"December"** — that older tab is Dec 2025.
+
+In the **Sales Dangal CBC** Apps Script project:
+
+1. In the Sales Dangal file, change `var DG_TAB = 'Nov 2026';` to
+   `var DG_TAB = 'Dec 2026';` → **Save**. Change only that one line.
+2. In the box next to **Run** choose **`dangalCheck`** → **Run**. The log
+   must end with `ALL CHECKS PASS - the board matches CBC`. The TV is not
+   touched yet: it keeps serving the deployed November version.
+3. **Deploy → Manage deployments → pencil → Version: New version →
+   Deploy.** Same URL. The TVs show December within about a minute.
+
+The review follows by itself: its 5-minute refresh builds a "Dec 2026" tab
+in the Inside Sales sheet, and "Nov 2026" stays as it was. `reviewCheck`
+prints December's numbers without writing anything.
+
+If `dangalCheck` does not pass: put `'Nov 2026'` back and **Save** (so the
+review stays on November too), then send the log. The TV is unaffected.
+
+Early in the month most agents show ₹0. That is December's real figure,
+not a fault.
+
+---
+
 # Inside Sales review from CBC — 24 Nov 2026
 
 The Inside Sales sheet (1BKnNBPg9aoeSg9UMAQFhqNcoLuweF37EJ6Of8Xzh3uQ) becomes
